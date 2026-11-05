@@ -1,6 +1,7 @@
 ---
 title: "Research-board profile: posed questions traced to answers-with-evidence"
-status: open
+status: done
+fixed_in: ff90af0
 scope: "L"
 verify: test
 area: model
