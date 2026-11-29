@@ -73,7 +73,7 @@ def _warrant_review(need: Need) -> InboxItem:
         options=(
             InboxOption(
                 "accept the proofs",
-                f"prodc attest {need.id} --verdict pass --by <you> --date <today>",
+                f"prodc attest {need.id} --verdict pass --by <you> --date <today> <--human|--ai>",
             ),
             InboxOption("fix the proofs", f"edit the proofs of {need.id}, then attest again"),
             InboxOption("withdraw the need", f"prodc withdraw {need.id} --reason '...'"),
@@ -139,7 +139,7 @@ def _unreviewed(r: NeedResult) -> InboxItem:
         options=(
             InboxOption(
                 "after you read the proofs",
-                f"prodc attest {r.need.id} --verdict pass --by <you> --date <today>",
+                f"prodc attest {r.need.id} --verdict pass --by <you> --date <today> <--human|--ai>",
             ),
         ),
         proofs=r.need.proofs,

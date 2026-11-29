@@ -290,3 +290,6 @@ A need with **no `primary` or `secondary` source** (only an assumption, or nothi
 | `human` | a person reviewed the proof link |
 | `ai` | a model reviewed it (`who` = model id) |
 | *(none)* | DELIVERED but unreviewed; warned |
+
+`prodc attest` requires `--human` or `--ai`. In YAML, an `attestation` with no `kind` still loads
+as `human`.

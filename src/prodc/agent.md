@@ -34,6 +34,8 @@ text tables.
 - **Every write shows a diff, and you can preview it.** Writers print the unified diff of what
   changed; pass `--dry-run` to validate and see the diff without writing. Prefer `--dry-run`
   first when you are unsure.
+- **Say who reviewed.** `prodc attest` needs `--human` or `--ai`. Record your own review with
+  `--ai`. Never use `--human`: only a person records a human review.
 - **A need has no priority.** Every need is needed. To say what to do first, add its id to the
   `needs:` list of a release, in order. Do not write `must`, `importance` or `release` on a need.
 

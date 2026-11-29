@@ -48,7 +48,35 @@ def test_attest_requires_a_verdict(tmp_path: Path, capsys: pytest.CaptureFixture
         main(["attest", "N-1", "--config", cfg, "--by", "Jo", "--date", "2026-11-01"])
     assert exc.value.code == 2
     assert "--verdict" in capsys.readouterr().err
-    assert main(["attest", "N-1", "--config", cfg, "--by", "Jo", "--date", "2026-11-01", "--verdict", "pass"]) == 0  # fmt: skip
+    assert main(["attest", "N-1", "--config", cfg, "--by", "Jo", "--date", "2026-11-01", "--verdict", "pass", "--human"]) == 0  # fmt: skip
+
+
+_REVIEW = ["--by", "Jo", "--date", "2026-11-01", "--verdict", "pass"]
+
+
+@pytest.mark.parametrize("flags", [[], ["--human", "--ai"]])
+def test_attest_takes_exactly_one_of_human_and_ai(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], flags: list[str]
+) -> None:
+    cfg = _project(tmp_path)
+    before = (tmp_path / "needs" / "a.yaml").read_text(encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(["attest", "N-1", "--config", cfg, *_REVIEW, *flags])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "--human" in err and "--ai" in err
+    assert (tmp_path / "needs" / "a.yaml").read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("kind", ["human", "ai"])
+def test_attest_records_the_kind_it_was_told(tmp_path: Path, kind: str) -> None:
+    from prodc.config import Config
+    from prodc.loader import load
+
+    cfg = _project(tmp_path)
+    assert main(["attest", "N-1", "--config", cfg, *_REVIEW, f"--{kind}"]) == 0
+    need = next(n for n in load(Config.load(Path(cfg))).needs if n.id == "N-1")
+    assert need.attestation is not None and need.attestation.kind.value == kind
 
 
 def test_the_writer_rejects_no_verdict(tmp_path: Path) -> None:

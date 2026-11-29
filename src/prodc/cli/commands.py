@@ -944,7 +944,7 @@ def cmd_attest(args: argparse.Namespace) -> int:
             args.need_id,
             who=args.by,
             date=args.date,
-            kind="ai" if args.ai else "human",
+            kind=args.kind,
             verdict=args.verdict,
             comment=args.comment,
             expect_sha=args.expect_sha,

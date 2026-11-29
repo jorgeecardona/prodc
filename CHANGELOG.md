@@ -4,6 +4,13 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.11] - 2026-11-29
+
+### Changed
+
+- `prodc attest` requires `--human` or `--ai`. Before, a call without `--ai` was recorded as a
+  human review. Add `--human` to a call that records a person's review.
+
 ## [0.11.10] - 2026-11-29
 
 ### Changed

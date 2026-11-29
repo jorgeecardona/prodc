@@ -406,7 +406,13 @@ def build_parser() -> argparse.ArgumentParser:
     at.add_argument("need_id", help="the need id being attested")
     at.add_argument("--by", required=True, help="who reviewed it: a person's name or a model id")
     at.add_argument("--date", required=True, help="when (ISO, e.g. 2026-10-05)")
-    at.add_argument("--ai", action="store_true", help="the reviewer is an AI model, not a human")
+    reviewer = at.add_mutually_exclusive_group(required=True)
+    reviewer.add_argument(
+        "--human", dest="kind", action="store_const", const="human", help="a person reviewed it"
+    )
+    reviewer.add_argument(
+        "--ai", dest="kind", action="store_const", const="ai", help="an AI model reviewed it"
+    )
     at.add_argument(
         "--verdict",
         choices=["pass", "concerns", "fail"],
