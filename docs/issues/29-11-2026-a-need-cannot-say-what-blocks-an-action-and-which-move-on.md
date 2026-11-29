@@ -4,7 +4,7 @@ status: open
 area: model
 owner: null
 filed: 2026-11-29
-scope: L
+scope: S
 verify: test
 source: Jorge, 2026-11-29, from the crm project
 ---
@@ -27,8 +27,21 @@ blocks:
 
 An action (name, operations, views) owns its blocks. A block with no move, or no passing proof, shows as a gap. First client data: crm `product/actions/web.yaml`. Look at prior art first (OOUX CTA matrix, task models with preconditions).
 
+## Review and first experiment (2026-11-29)
+
+Decision: prodc does not change now. A client keeps blocks in its own repo.
+
+- A solved block is already a passing scenario on a need.
+- `action` fails the noun test (#92): no need points at an action. An adapter that reads a file the client generates would fit better than a noun.
+- A move can be a view, an operation on the same view, or an external site. View links count only the first.
+- A hand-written block list shows only the blocks somebody thought of. Refusals typed in code (an enum) make a new block fail the client's typecheck.
+- The counts are steps and gaps. They are not cognitive load, which is measured with users.
+
+crm did it without prodc: blocks per action in its action list, a typed refusal reason for invoices, and a test. In invoices, deliver and billing it found 13 blocks, 4 with no move.
+
+Open again when a second project asks for the same.
+
 ## Acceptance criteria
 
 - The model can name an action, its blocks and the moves of each block.
 - `prodc status` shows a block with no move or no passing proof.
-- The click count from the view to the solved block is computed from the view links.
