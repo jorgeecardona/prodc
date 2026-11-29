@@ -209,6 +209,7 @@ def show_json(
                     "date": s.date,
                     "quote": s.quote,
                     "locator": s.locator,
+                    "note": s.note,
                 }
                 for s in need.sources
             ],

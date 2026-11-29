@@ -250,6 +250,7 @@ own (#89); it never enters coverage.
 | `quote` | verbatim (a primary source wants a quote or a locator) |
 | `locator` | ticket/doc ref (a secondary source needs one); `[sources.*]` adapters check it resolves. A local path that does not exist is warned, so use a URL for a file in another repo |
 | `anchor` | An exact place inside `locator`: a line range `L120-L134` for a local file, a page `p.7`, a time `00:14:32`. `show` prints `locator#anchor`. `status` and `lint` warn when a line anchor ends past the file, when the `quote` is no longer inside the lines (`source anchor drifted`), or when there is no `quote` to check. Other anchors are not checked |
+| `note` | Why the source matters, in the writer's own words. `show` prints it. It is not evidence: no check reads it |
 | `observed_at` | ISO date the evidence was recorded; `capture` stamps it. Newest across sources = the need's evidence age (`status --stale`, `[lint].stale_after_days`) |
 
 ## Ladders

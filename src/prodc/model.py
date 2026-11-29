@@ -161,6 +161,9 @@ class Source:
     locator: str | None = None
     observed_at: str | None = None  # ISO date this evidence was recorded/refreshed (#58)
     anchor: str | None = None  # an exact place inside ``locator``: L120-L134, p.7, 00:14:32 (#57)
+    note: str | None = (
+        None  # why the source matters: printed, never evidence, no rule reads it (#117)
+    )
 
     @property
     def ref(self) -> str | None:

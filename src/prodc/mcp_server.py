@@ -220,16 +220,21 @@ def build_server(root: Path) -> MCPServer:
         quote: str | None = None,
         locator: str | None = None,
         role: str | None = None,
+        note: str | None = None,
         dry_run: bool = False,
         expect_sha: str | None = None,
     ) -> dict[str, Any]:
-        """Add a source to a need. Only secondary or assumption: primary is added by a person."""
+        """Add a source to a need. Only secondary or assumption: primary is added by a person.
+
+        ``note`` is your reasoning about the source. It is not evidence; ``quote`` is verbatim.
+        """
         argv = ["capture", id, "--kind", kind]
         _flag(argv, "who", who)
         _flag(argv, "date", date)
         _flag(argv, "quote", quote)
         _flag(argv, "locator", locator)
         _flag(argv, "role", role)
+        _flag(argv, "note", note)
         return call(_write_flags(argv, dry_run, expect_sha))
 
     @server.tool(annotations=_WRITE)

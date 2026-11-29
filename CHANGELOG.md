@@ -10,6 +10,8 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 - `lint` and `status` warn when a source locator is a local path that does not exist, when a line
   anchor ends past the file, and when a line anchor has no quote to check (#119).
+- A source has a `note` field for reasoning. `show` prints it, `capture --note` writes it, and no
+  check counts it as evidence (#117).
 
 ## [0.11.6] - 2026-11-29
 

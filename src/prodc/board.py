@@ -337,6 +337,7 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
                     "quote": s.quote,
                     "locator": s.locator,
                     "anchor": s.anchor,
+                    "note": s.note,
                 }
                 for s in need.sources
             ],

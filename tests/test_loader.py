@@ -443,13 +443,13 @@ def test_unknown_keys_are_reported_at_every_level_with_a_hint(tmp_path: Path) ->
     doc = (
         "needs:\n"
         "  - id: N-1\n    text: t\n    proof: [a]\n"
-        "    sources:\n      - kind: primary\n        note: n\n"
+        "    sources:\n      - kind: primary\n        memo: n\n"
         "    withdrawn: {reason: r, date: 2026-01-01, why: w}\n"
         "decisions:\n  - id: D-1\n    text: d\n    needs: [N-1]\n    owner: me\n"
     )
     assert list(load(_config(tmp_path, ("a.yaml", doc))).notices) == [
         "a.yaml.needs[0]: unknown key 'proof' is ignored (did you mean 'proofs'?)",
-        "a.yaml.needs[0].sources[0]: unknown key 'note' is ignored",
+        "a.yaml.needs[0].sources[0]: unknown key 'memo' is ignored",
         "a.yaml.needs[0].withdrawn: unknown key 'why' is ignored",
         "a.yaml.decisions[0]: unknown key 'owner' is ignored",
     ]

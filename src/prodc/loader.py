@@ -278,6 +278,7 @@ def _source(raw: object, where: str) -> Source:
         locator=_opt_str(tbl.get("locator"), f"{where}.locator"),
         observed_at=_opt_str(tbl.get("observed_at"), f"{where}.observed_at"),
         anchor=_opt_str(tbl.get("anchor"), f"{where}.anchor"),
+        note=_opt_str(tbl.get("note"), f"{where}.note"),
     )
 
 
@@ -553,7 +554,7 @@ def _shape(keys: str, **nested: _Shape) -> _Shape:
     return _Shape(frozenset(keys.split()) | frozenset(nested), nested)
 
 
-_SOURCE_SHAPE = _shape("kind who role date quote locator observed_at anchor")
+_SOURCE_SHAPE = _shape("kind who role date quote locator observed_at anchor note")
 _WITHDRAWAL_SHAPE = _shape("reason date kind principle of")
 _FILE_SHAPE = _shape(
     "who client role",

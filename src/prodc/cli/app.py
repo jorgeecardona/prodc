@@ -374,6 +374,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="an exact place inside the locator: L120-L134 for a local file, p.7, 00:14:32 (#57)",
     )
     cp.add_argument(
+        "--note", default=None, help="why this source matters; printed, never evidence (#117)"
+    )
+    cp.add_argument(
         "--observed-at",
         default=None,
         metavar="ISO",

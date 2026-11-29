@@ -596,6 +596,7 @@ def capture_source(
     locator: str | None,
     observed_at: str | None = None,
     anchor: str | None = None,
+    note: str | None = None,
     expect_sha: str | None,
     dry_run: bool,
 ) -> Edit:
@@ -605,6 +606,7 @@ def capture_source(
     quote-or-locator, a secondary source wants a locator) still apply on the next read.
     ``observed_at`` dates when the evidence was recorded, so the board can flag stale needs (#58).
     ``anchor`` points at an exact place inside ``locator`` (#57).
+    ``note`` is reasoning about the source; it is not evidence (#117).
     ``role`` records which declared role the ``who`` spoke as (validated against ``roles:`` on the
     next load): whose signal it is, orthogonal to the evidence tier (#52 follow-up).
     """
@@ -619,6 +621,7 @@ def capture_source(
         ("locator", locator),
         ("anchor", anchor),
         ("observed_at", observed_at),
+        ("note", note),
     ):
         if value is not None:
             source[key] = value
@@ -1067,6 +1070,7 @@ def _source_dict(s: Source) -> dict[str, object]:
         ("locator", s.locator),
         ("anchor", s.anchor),
         ("observed_at", s.observed_at),
+        ("note", s.note),
     ):
         if value is not None:
             out[key] = value

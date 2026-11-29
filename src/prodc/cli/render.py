@@ -590,6 +590,8 @@ def render_show(
             ]
             line = "    - " + "  ".join(bits)
             lines.append(line + (f'  "{s.quote}"' if s.quote else ""))
+            if s.note:
+                lines.append(f"      note: {s.note}")
     else:
         lines.append("  sources: (none, opinion)")
     if need.children:

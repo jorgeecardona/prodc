@@ -111,6 +111,7 @@ Read first, then act, then check.
 | record a new need (with honest provenance) | `prodc add need <id> --text "…" --who <you> --kind assumption --file product/needs/<f>.yaml` |
 | set or append a field | `prodc set <id> key=value` (append with `key+=value`, e.g. `proofs+=test:tests/test_x.py::test_y`) |
 | attach evidence after a user said something | `prodc capture <id> --kind primary --who <person> --date <ISO> --quote "…"` |
+| say why a source matters (not evidence) | add `--note "…"` to `capture`; never put your own words in `--quote` |
 | propose a proof for a HOLE | `prodc suggest <id> [--apply] [--dry-run]` |
 | decide against a need (won't-do) | `prodc withdraw <id> --reason "…" [--kind out_of_scope\|duplicate]` |
 | gate in CI | `prodc lint` (`--strict` also fails on warnings) |

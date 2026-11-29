@@ -47,6 +47,9 @@ needs:
       and that is not evidence.
     sources:
       - {kind: secondary, date: 2026-11-06, locator: "https://gitlab.com/cardona-oss/prodc/-/work_items/117"}
+    proofs:
+      - "test:tests/test_source_note.py::test_capture_writes_the_note_and_show_prints_it"
+      - "test:tests/test_source_note.py::test_a_note_is_not_evidence"
     goal: G-1
 
   - id: PD-6
