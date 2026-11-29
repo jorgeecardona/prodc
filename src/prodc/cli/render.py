@@ -728,6 +728,8 @@ def render_inbox(items: list[InboxItem]) -> str:
     for i in items:
         lines.append(f"  {i.need_id}  {i.reason}")
         lines.append(f"      {' '.join(i.text.split())}")
+        for proof in i.proofs:
+            lines.append(f"      proof: {proof}")
         for o in i.options:
             lines.append(f"      - {o.label}: {o.command}")
         lines.append("")

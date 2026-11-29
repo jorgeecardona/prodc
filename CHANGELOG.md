@@ -4,6 +4,13 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.9] - 2026-11-29
+
+### Added
+
+- `prodc inbox --warrants` lists the delivered must-haves that no person has reviewed, with their
+  proofs and the `attest` command. It never writes (#114).
+
 ## [0.11.8] - 2026-11-29
 
 ### Added

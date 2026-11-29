@@ -167,6 +167,11 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[config, json_out],
         help="open decisions only a person can make, each with its options (#113)",
     )
+    ib.add_argument(
+        "--warrants",
+        action="store_true",
+        help="list delivered must-haves that no person has reviewed, with their proofs (#114)",
+    )
     ib.set_defaults(func=cmd_inbox)
 
     pl = sub.add_parser(

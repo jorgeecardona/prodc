@@ -31,7 +31,7 @@ from ..dedup import (
 )
 from ..deprecation import warn_deprecated
 from ..glossary import glossary_findings
-from ..inbox import inbox
+from ..inbox import inbox, warrant_queue
 from ..issues import issue_findings, ready_by_need
 from ..loader import LoaderError, load
 from ..model import (
@@ -630,8 +630,12 @@ def cmd_inbox(args: argparse.Namespace) -> int:
     loaded = load_or_report(args)
     if loaded is None:
         return 2
-    _, model = loaded
-    items = inbox(list(model.needs), list(model.decisions))
+    cfg, model = loaded
+    if args.warrants:
+        needs = board_needs(list(model.needs), include_drafts=False)
+        items = warrant_queue(resolve(needs, cfg.adapters, cfg.source_adapters))
+    else:
+        items = inbox(list(model.needs), list(model.decisions))
     print(inbox_json(items) if args.json else render_inbox(items))
     return 0
 

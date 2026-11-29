@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from .model import Decision, Need, Verdict, board_needs
-from .status import active_decisions
+from .model import AttestationKind, Decision, Need, Verdict, board_needs
+from .status import NeedResult, NeedState, active_decisions
 
 
 class InboxKind(StrEnum):
@@ -18,6 +18,7 @@ class InboxKind(StrEnum):
 
     MUST_OPINION = "must_opinion"  # a must-have with no external evidence and no decision
     WARRANT_REVIEW = "warrant_review"  # a warrant review returned concerns or fail
+    MUST_WARRANT = "must_warrant"  # a delivered must-have that no person has reviewed (#114)
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class InboxItem:
     kind: InboxKind
     reason: str
     options: tuple[InboxOption, ...]
+    proofs: tuple[str, ...] = ()  # filled for a warrant to review, so it shows beside the need
 
 
 def _must_opinion(need: Need) -> InboxItem:
@@ -95,3 +97,41 @@ def inbox(needs: list[Need], decisions: list[Decision]) -> list[InboxItem]:
         and n.attestation.verdict is not Verdict.PASS
     ]
     return items
+
+
+def _must_warrant(need: Need) -> InboxItem:
+    att = need.attestation
+    reason = "must-have delivered, not reviewed"
+    if att is not None:
+        said = att.verdict.value if att.verdict else "no verdict"
+        note = f": {att.comment}" if att.comment else ""
+        reason = f"must-have delivered, only AI review by {att.who} ({said}){note}"
+    return InboxItem(
+        need_id=need.id,
+        text=need.text,
+        kind=InboxKind.MUST_WARRANT,
+        reason=reason,
+        options=(
+            InboxOption(
+                "after you read the proofs",
+                f"prodc attest {need.id} --verdict pass --by <you> --date <today>",
+            ),
+        ),
+        proofs=need.proofs,
+    )
+
+
+def warrant_queue(results: list[NeedResult]) -> list[InboxItem]:
+    """Delivered must-haves that no person has reviewed, by need id (#114).
+
+    Only ``must`` needs ask for a person: an AI review is enough for the others. Flows are skipped.
+    """
+    return [
+        _must_warrant(r.need)
+        for r in sorted(results, key=lambda r: r.need.id)
+        if r.need.must
+        and r.state is NeedState.DELIVERED
+        and r.need.proofs
+        and not r.need.children
+        and (r.need.attestation is None or r.need.attestation.kind is AttestationKind.AI)
+    ]

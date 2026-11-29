@@ -320,6 +320,7 @@ def inbox_json(items: list[InboxItem]) -> str:
                     "kind": i.kind.value,
                     "reason": i.reason,
                     "options": [{"label": o.label, "command": o.command} for o in i.options],
+                    "proofs": list(i.proofs),
                 }
                 for i in items
             ],

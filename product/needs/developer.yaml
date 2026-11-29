@@ -20,6 +20,8 @@ needs:
       with each need and its proof side by side.
     sources:
       - {kind: secondary, date: 2026-11-06, locator: "https://gitlab.com/cardona-oss/prodc/-/work_items/114"}
+    proofs:
+      - "test:tests/test_inbox.py::test_warrants_lists_only_must_needs_no_person_reviewed"
     goal: G-1
 
   - id: PD-3
@@ -40,6 +42,10 @@ needs:
     sources:
       - {kind: secondary, date: 2026-11-06, locator: "https://gitlab.com/cardona-oss/prodc/-/work_items/116"}
     goal: G-2
+    withdrawn:
+      reason: 'Closed #116 (Jorge, 2026-11-29): a migrate command would rewrite nothing
+        on the four boards today.'
+      date: '2026-11-29'
 
   - id: PD-5
     text: >
@@ -191,3 +197,11 @@ needs:
       - "test:tests/test_issue_next.py::test_no_linked_issue_lists_the_needs"
     goal: G-1
     release: R-1
+
+decisions:
+  - id: DEC-1
+    text: A person must review the proofs of must needs only. For other needs an AI
+      review is enough.
+    needs:
+    - PD-2
+    decided_at: '2026-11-29'
