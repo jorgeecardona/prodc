@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from prodc.config import Config
-from prodc.writer import accept, add_need, attest, capture_source, set_field
+from prodc.writer import accept, add_decision, add_need, attest, capture_source, set_field
 
 _TOML = """
 [prodc]
@@ -230,3 +230,21 @@ def test_set_changes_one_key_and_keeps_the_rest(tmp_path: Path) -> None:
     assert out == _STYLED.replace(
         'text: "Agent can deploy an app with one command."', "text: Deploy in one command."
     )
+
+
+def test_first_decision_in_a_file_keeps_comments(tmp_path: Path) -> None:
+    # #128: a file with no `decisions:` list yet must gain one without a full re-dump.
+    cfg = _project(tmp_path, needs=_STYLED)
+    add_decision(
+        cfg,
+        "DEC-1",
+        "one command deploys",
+        file="needs/a.yaml",
+        needs=("AGT-001",),
+        decided_at="2026-11-29",
+        expect_sha=None,
+        dry_run=False,
+    )
+    out = _read(tmp_path)
+    assert out.startswith(_STYLED)
+    assert "\ndecisions:\n  - id: DEC-1\n" in out

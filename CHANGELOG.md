@@ -4,6 +4,15 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-11-29
+
+### Fixed
+
+- `add decision`, `add need`, `add role` and `add principle` into a file that has no list of that
+  kind yet add the list at the end of the file. They no longer rewrite the file, which removed
+  every comment (#128).
+- A new baseline need written when linking a variant group no longer rewrites the file (#128).
+
 ## [0.11.3] - 2026-11-20
 
 ### Added

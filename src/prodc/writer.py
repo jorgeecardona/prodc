@@ -348,17 +348,14 @@ def _render_item_append(old_text: str, doc: dict[str, object], key: str, item_id
 
     The insert mirror of :func:`_render_item_edit`: dump only the new item and splice it in after
     the last existing item of the list, so the header, the other items, and their comments stay
-    byte-for-byte. Falls back to a full re-dump when the file has no recognised ``key:`` list to
-    append to (a brand-new file or key, where there are no in-list comments to lose); the reload
-    gate in :func:`_validated` guards correctness either way.
+    byte-for-byte. A file with no ``key:`` yet gets the new list added at its end (#128). Falls
+    back to a full re-dump only when ``key:`` is there in a shape the scan does not recognise; the
+    reload gate in :func:`_validated` guards correctness either way.
     """
     lines = old_text.splitlines(keepends=True)
     scanned = _scan_list(lines, key)
     items = doc.get(key)
-    if scanned is None or not isinstance(items, list):
-        return _dump(doc)
-    starts, region_end, item_indent = scanned
-    if not starts:  # the key exists but holds no recognised item: re-dump rather than guess indent
+    if not isinstance(items, list):
         return _dump(doc)
     item = next(
         (
@@ -369,6 +366,14 @@ def _render_item_append(old_text: str, doc: dict[str, object], key: str, item_id
         None,
     )
     if item is None:
+        return _dump(doc)
+    if scanned is None:
+        if old_text.strip() and not any(ln.startswith(f"{key}:") for ln in lines):
+            head = old_text if old_text.endswith("\n") else old_text + "\n"
+            return head + "\n" + "".join([f"{key}:\n", *_indented_dump([item], 2)])
+        return _dump(doc)
+    starts, region_end, item_indent = scanned
+    if not starts:  # the key exists but holds no recognised item: re-dump rather than guess indent
         return _dump(doc)
     # insert after the last item's content, before any trailing blank/comment lines of the section
     insert_at = region_end
@@ -1303,7 +1308,7 @@ def _write_baseline(config: Config, need_id: str, text: str, file: str) -> Edit:
     ):
         raise WriteError(f"baseline id {need_id!r} already exists in {target.name}")
     needs.append({"id": need_id, "text": text})
-    new_text = _dump(doc)
+    new_text = _render_item_append(old_text, doc, "needs", need_id)
     target.write_text(new_text, encoding="utf-8")
     return Edit(path=target, old_text=old_text, new_text=new_text)
 
