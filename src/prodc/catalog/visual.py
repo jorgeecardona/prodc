@@ -311,8 +311,9 @@ _PALETTE_CHOSEN = CatalogEntry(
     title="A person picks the palette",
     url="https://platform.claude.com/cookbook/coding-prompting-for-frontend-aesthetics",
     text_template=(
-        "The palette is {palette}, picked by {who} from {N} candidates with different hue "
-        "anchors shown side by side. A model does not pick the palette alone."
+        "The palette is {palette}, picked by {who} from {N} candidates that differ in hue "
+        "anchors and in saturation or lightness, shown side by side on a real view. A model "
+        "does not pick the palette alone."
     ),
     checkable=False,
     recipe=None,

@@ -4,6 +4,13 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-11-29
+
+### Changed
+
+- Catalog principle `visual-palette-chosen` asks for candidates that differ in hue anchors and in
+  saturation or lightness, shown on a real view (#130).
+
 ## [0.11.5] - 2026-11-29
 
 ### Fixed

@@ -63,14 +63,15 @@ No test can check that a person, not a model, picked the palette. Models tend to
 safe colours, and banning one default only moves them to the next one. So
 `visual-palette-chosen` is a sign-off entry:
 
-1. Generate several palettes with different hue anchors and show them side by side (for example
-   as Storybook stories).
-2. The person picks one. Fill the slots in the principle text: `{palette}`, `{who}`, `{N}`.
-3. Add the proof `accept:<who>@<date>`.
-4. Add the person's own words as a `primary` source by editing the YAML. Agents never add a
+1. Generate several palettes that differ in hue anchors and in saturation or lightness.
+2. Show them side by side on a real view, not as swatches only (for example as Storybook
+   stories of one page).
+3. The person picks one. Fill the slots in the principle text: `{palette}`, `{who}`, `{N}`.
+4. Add the proof `accept:<who>@<date>`.
+5. Add the person's own words as a `primary` source by editing the YAML. Agents never add a
    `primary` source with `prodc add`.
 
-Lint warns about unfilled slots until step 2 is done.
+Lint warns about unfilled slots until step 3 is done.
 
 ## Upgrading
 
