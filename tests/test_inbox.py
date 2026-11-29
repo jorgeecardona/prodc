@@ -23,7 +23,7 @@ _NEEDS = """needs:
     text: a need whose review passed
     sources:
       - {kind: secondary, date: 2026-01-01, locator: doc}
-    attestation: {who: ana, date: 2026-01-02, verdict: pass}
+    attestation: {who: ana, date: 2026-01-02, kind: human, verdict: pass}
 decisions:
   - id: D-1
     text: d
@@ -86,7 +86,7 @@ needs:
   - id: W-3
     text: reviewed by a person
     proofs: ["test:test_a.py::test_a"]
-    attestation: {who: ana, date: 2026-01-02, verdict: pass}
+    attestation: {who: ana, date: 2026-01-02, kind: human, verdict: pass}
   - id: W-4
     text: an AI had concerns
     proofs: ["test:test_a.py::test_a"]

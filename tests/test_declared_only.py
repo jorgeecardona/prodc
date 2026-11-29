@@ -33,7 +33,8 @@ def _lint(tmp_path: Path, need: str, *, strict: bool = True) -> int:
         "    text: When the plan is ready, the roaster can arm a live roast\n"
         "    sources:\n      - kind: primary\n        who: Ana\n        quote: one click\n"
         "        date: 2026-10-20\n"
-        "    attestation:\n      who: Jorge\n      date: 2026-10-26\n      verdict: pass\n" + need,
+        "    attestation:\n      who: Jorge\n      date: 2026-10-26\n      kind: human\n      verdict: pass\n"
+        + need,
         encoding="utf-8",
     )
     args = ["lint", "--config", str(tmp_path / "prodc.toml")]

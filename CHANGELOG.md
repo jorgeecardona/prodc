@@ -4,6 +4,13 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.12] - 2026-11-29
+
+### Changed
+
+- An `attestation` needs `kind: human` or `kind: ai`. A board with an attestation that has no
+  `kind` does not load; before, it was read as a human review.
+
 ## [0.11.11] - 2026-11-29
 
 ### Changed

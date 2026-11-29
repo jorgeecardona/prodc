@@ -6,7 +6,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from prodc.adapters import FrontmatterAdapter, ProofResult, SourceAdapter
-from prodc.model import Child, Need, NeedState, ProofState, Source, SourceKind
+from prodc.model import (
+    Attestation,
+    AttestationKind,
+    Child,
+    Need,
+    NeedState,
+    ProofState,
+    Source,
+    SourceKind,
+    Verdict,
+)
 from prodc.status import Summary, group_state, resolve
 
 
@@ -175,14 +185,13 @@ def test_rank_orders_by_state_then_evidence_then_importance() -> None:
 
 
 def test_delivered_without_attestation_warns_warrant_unreviewed() -> None:
-    from prodc.model import Attestation
 
     unattested = Need(id="U-1", text="delivered, link unreviewed", proofs=("x:1",))
     attested = Need(
         id="A-1",
         text="delivered, link reviewed",
         proofs=("x:1",),
-        attestation=Attestation(who="Jorge", date="2026-02-01"),
+        attestation=Attestation(who="Jorge", date="2026-02-01", kind=AttestationKind.HUMAN),
     )
     results = {r.need.id: r for r in resolve([unattested, attested], {"x": _delivered()})}
     assert any("warrant not reviewed" in w for w in results["U-1"].warnings)
@@ -333,7 +342,6 @@ def test_flow_orphan_silent_without_flows() -> None:
 
 
 def test_ai_attestation_is_middle_rung_warning() -> None:
-    from prodc.model import Attestation, AttestationKind, Verdict
 
     ai = Need(
         id="N-1",
@@ -347,7 +355,9 @@ def test_ai_attestation_is_middle_rung_warning() -> None:
         id="N-2",
         text="t",
         proofs=("x:1",),
-        attestation=Attestation(who="Jorge", date="2026-10-05", verdict=Verdict.PASS),
+        attestation=Attestation(
+            who="Jorge", date="2026-10-05", kind=AttestationKind.HUMAN, verdict=Verdict.PASS
+        ),
     )
     by_id = {r.need.id: r for r in resolve([ai, human], {"x": _delivered()})}
     assert any("(AI), not a human" in w for w in by_id["N-1"].warnings)
@@ -356,16 +366,20 @@ def test_ai_attestation_is_middle_rung_warning() -> None:
 
 def test_non_pass_verdict_does_not_read_as_green() -> None:
     """A recorded human fail (or missing verdict) must warn — the board cannot show a false green."""
-    from prodc.model import Attestation, Verdict
 
     failed = Need(
         id="N-1",
         text="t",
         proofs=("x:1",),
-        attestation=Attestation(who="Jorge", date="2026-10-05", verdict=Verdict.FAIL),
+        attestation=Attestation(
+            who="Jorge", date="2026-10-05", kind=AttestationKind.HUMAN, verdict=Verdict.FAIL
+        ),
     )
     unspecified = Need(
-        id="N-2", text="t", proofs=("x:1",), attestation=Attestation(who="Jorge", date="2026-10-05")
+        id="N-2",
+        text="t",
+        proofs=("x:1",),
+        attestation=Attestation(who="Jorge", date="2026-10-05", kind=AttestationKind.HUMAN),
     )
     by_id = {r.need.id: r for r in resolve([failed, unspecified], {"x": _delivered()})}
     assert any("did not pass (fail)" in w for w in by_id["N-1"].warnings)

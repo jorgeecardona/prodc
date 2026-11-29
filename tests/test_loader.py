@@ -225,6 +225,7 @@ def test_claim_and_attestation_parsed(tmp_path: Path) -> None:
                 attestation:
                   who: Jorge
                   date: 2026-02-01
+                  kind: human
             """,
         ),
     )
@@ -398,18 +399,18 @@ def test_ai_attestation_parsed(tmp_path: Path) -> None:
     assert a.comment and "end to end" in a.comment
 
 
-def test_attestation_defaults_human(tmp_path: Path) -> None:
-    from prodc.model import AttestationKind
-
+@pytest.mark.parametrize("kind", ["", "      kind:\n"])
+def test_attestation_requires_a_kind(tmp_path: Path, kind: str) -> None:
     cfg = _config(
         tmp_path,
         (
             "a.yaml",
-            "needs:\n  - id: N-1\n    text: t\n    attestation:\n      who: Jorge\n      date: 2026-10-05\n",
+            "needs:\n  - id: N-1\n    text: t\n    attestation:\n      who: Jorge\n"
+            f"      date: 2026-10-05\n{kind}",
         ),
     )
-    (need,) = load_needs(cfg)
-    assert need.attestation is not None and need.attestation.kind is AttestationKind.HUMAN
+    with pytest.raises(LoaderError, match=r"needs 'kind', who reviewed it \(human\|ai\)"):
+        load_needs(cfg)
 
 
 def test_seam_only_on_flows(tmp_path: Path) -> None:

@@ -350,7 +350,7 @@ class Attestation:
 
     who: str  # a person's name, or the model id for an AI review
     date: str
-    kind: AttestationKind = AttestationKind.HUMAN
+    kind: AttestationKind  # never guessed: a missing kind would pass an AI review off as human
     verdict: Verdict | None = None  # the reviewer's conclusion; only pass clears the warrant
     comment: str | None = None  # the review's feedback / rationale, kept on the record
 
