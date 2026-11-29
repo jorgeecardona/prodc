@@ -20,15 +20,11 @@ scopes = ["product", "design"]
 _TOML_WITH_PACK = _TOML_BASE + '\npacks = ["ux"]\n'
 
 _TOML_WITH_PACK_AND_ERROR = (
-    _TOML_BASE
-    + '\npacks = ["ux"]\n'
-    + '\n[lint]\nmissing_catalog_principles = "error"\n'
+    _TOML_BASE + '\npacks = ["ux"]\n' + '\n[lint]\nmissing_catalog_principles = "error"\n'
 )
 
 _TOML_WITH_PACK_OFF = (
-    _TOML_BASE
-    + '\npacks = ["ux"]\n'
-    + '\n[lint]\nmissing_catalog_principles = "off"\n'
+    _TOML_BASE + '\npacks = ["ux"]\n' + '\n[lint]\nmissing_catalog_principles = "off"\n'
 )
 
 _CHECKABLE_PRINCIPLE = """\
@@ -138,9 +134,9 @@ def test_lint_no_missing_when_principle_present(tmp_path: Path) -> None:
     with redirect_stdout(buf):
         main(["lint", "--config", str(cfg_path), "--json"])
     data = json.loads(buf.getvalue())
-    assert not any(
-        "catalog principle" in w["warning"] for w in data["warnings"]
-    ), "should not warn about missing catalog principles when all are present"
+    assert not any("catalog principle" in w["warning"] for w in data["warnings"]), (
+        "should not warn about missing catalog principles when all are present"
+    )
 
 
 # --- lint: unfilled slots ---------------------------------------------------

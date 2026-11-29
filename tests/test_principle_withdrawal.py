@@ -113,9 +113,7 @@ def test_withdraw_principle_kind_out_of_scope(tmp_path: Path) -> None:
 def test_withdraw_principle_dry_run_does_not_write(tmp_path: Path) -> None:
     cfg = _project(tmp_path)
     before = (tmp_path / "needs" / "p.yaml").read_text()
-    edit = withdraw_principle(
-        cfg, "P-local", reason="test", date="2026-11-01", dry_run=True
-    )
+    edit = withdraw_principle(cfg, "P-local", reason="test", date="2026-11-01", dry_run=True)
     after = (tmp_path / "needs" / "p.yaml").read_text()
     assert before == after
     assert edit.diff  # diff is non-empty
