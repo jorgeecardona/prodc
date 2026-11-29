@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from .anchor import anchor_drift
+from .anchor import source_warning
 from .config import Config
 from .dedup import duplicate_pairs, variant_suggestions, who_variants
 from .model import (
@@ -167,12 +167,12 @@ def _declared_only_warnings(results: list[NeedResult]) -> None:
 
 
 def _anchor_warnings(results: list[NeedResult], cfg: Config) -> None:
-    """Warn when a source quote is no longer at the lines its anchor names (#57)."""
+    """Warn when a source names a missing local file or its line anchor no longer fits (#57)."""
     for r in results:
         for s in r.need.sources:
-            why = anchor_drift(cfg.root, s)
+            why = source_warning(cfg.root, s)
             if why is not None:
-                r.warnings.append(f"source anchor drifted: {why} (#57)")
+                r.warnings.append(why)
 
 
 def _ai_attestation_policy(results: list[NeedResult], cfg: Config) -> None:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from prodc.anchor import anchor_drift, line_span
+from prodc.anchor import anchor_drift, line_span, source_warning
 from prodc.cli import main
 from prodc.model import Source, SourceKind
 
@@ -46,8 +46,38 @@ def test_missing_file_is_reported(tmp_path: Path) -> None:
 def test_other_anchors_and_locators_are_not_checked(tmp_path: Path) -> None:
     assert anchor_drift(tmp_path, _src("p.7")) is None
     assert anchor_drift(tmp_path, _src("L1", loc="https://x.org/t")) is None
-    assert anchor_drift(tmp_path, _src("L1", loc="t.md#h")) is None
     assert anchor_drift(tmp_path, _src("L1", quote=None)) is None
+
+
+@pytest.mark.parametrize(
+    "locator",
+    ["https://x.org/t", "gitlab:#1", "chat 2026-11-11/a", "~/a/b.md", "/etc/hosts", "meeting"],
+)
+def test_locators_that_are_not_repo_files_are_not_reported(tmp_path: Path, locator: str) -> None:
+    assert source_warning(tmp_path, _src(None, loc=locator)) is None
+
+
+@pytest.mark.parametrize("locator", ["a/b.py", "a/b.py::name", "a/b.py:40-43", "a/b.py#h"])
+def test_path_forms_resolve_to_the_file(tmp_path: Path, locator: str) -> None:
+    assert "'a/b.py' not found" in (source_warning(tmp_path, _src(None, loc=locator)) or "")
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "b.py").write_text("x\n", encoding="utf-8")
+    assert source_warning(tmp_path, _src(None, loc=locator)) is None
+
+
+def test_a_directory_counts_as_found(tmp_path: Path) -> None:
+    (tmp_path / "a" / "b").mkdir(parents=True)
+    assert source_warning(tmp_path, _src(None, loc="a/b")) is None
+
+
+def test_a_missing_file_with_a_line_anchor_is_reported_once(tmp_path: Path) -> None:
+    assert "not found" in (source_warning(tmp_path, _src("L1")) or "")
+
+
+def test_line_anchor_without_a_quote(tmp_path: Path) -> None:
+    (tmp_path / "t.md").write_text("one\ntwo\n", encoding="utf-8")
+    assert "not checked" in (source_warning(tmp_path, _src("L1", quote=None)) or "")
+    assert "has 2 line(s)" in (source_warning(tmp_path, _src("L9", quote=None)) or "")
 
 
 def test_ref_joins_locator_and_anchor() -> None:
