@@ -216,13 +216,13 @@ class Goal:
 class Release:
     """A releasable slice of a journey (User Story Mapping, Patton).
 
-    Declared in an ordered ``releases:`` list: position is the ship order. A need names
-    the release it belongs to, so the board can show what a coherent release looks like,
-    which a flow's flat ``children`` cannot express on its own.
+    Declared in an ordered ``releases:`` list: position is the ship order. A release lists its
+    needs, first to do first, so the plan changes without an edit to the needs.
     """
 
     id: str
     text: str  # a release has a name, like a Goal
+    needs: tuple[str, ...] = ()  # need ids in the order to do them
 
 
 @dataclass(frozen=True)
@@ -442,7 +442,7 @@ class Need:
     description: str | None = None  # optional free-form markdown detail; not EARS-checked (#73)
     who: str | None = None
     role: str | None = None  # id of the Role (role) this need's `who` plays (#52)
-    must: bool = False
+    must: bool = False  # deprecated: read and ignored, every need is needed
     sources: tuple[Source, ...] = ()
     proofs: tuple[str, ...] = ()  # locators, "<adapter>:<payload>" (leaf needs)
     children: tuple[Child, ...] = ()  # ordered sub-need edges (a flow is a Need with children)
@@ -454,7 +454,8 @@ class Need:
     claim: str | None = None  # what delivering this need would establish: the warrant to review
     attestation: Attestation | None = None  # human sign-off that the proofs establish the claim
     goal: str | None = None  # id of the Goal this need serves; None = no objective (flagged)
-    release: str | None = None  # id of the Release slice this need ships in; None = unslotted
+    release: str | None = None  # id of the Release that plans this need; None = not planned
+    plan_position: int | None = None  # place in the plan over all releases; set by the loader
     expects: ProofKind | None = None  # the proof kind this need is waiting for (#78); advisory
     product: bool = True  # False = infra/NFR/internal, excluded from product coverage (#48)
     stage: Stage = Stage.COMMITTED  # the capture funnel (#77)
@@ -546,6 +547,11 @@ class Need:
         if not self.product:
             return "nonproduct"
         return None
+
+
+def plan_order(need: Need) -> tuple[bool, int, str]:
+    """Sort key for a list of needs: planned ones first in release order, then by id."""
+    return (need.plan_position is None, need.plan_position or 0, need.id)
 
 
 def board_needs(needs: list[Need], *, include_drafts: bool) -> list[Need]:

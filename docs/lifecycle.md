@@ -83,13 +83,13 @@ framing for discovery:
 > risk." (Ch. 10)
 
 For her, evidence is a **gradient** (importance × evidence), moving incrementally; an assumption is
-never "proven", only "sufficiently known". prodc approximates that gradient with three softeners
+never "proven", only "sufficiently known". prodc approximates that gradient with two softeners
 rather than pretending `DELIVERED` means *true*:
 
 - **source kind** ranks how strong the backing is (`primary` beats `assumption`);
-- **`importance`** carries the author's ordinal, revisited over time;
 - **`attestation`** records a human warrant; prodc warns on a `DELIVERED` leaf whose warrant no
-  human has reviewed.
+  human has reviewed (see `[lint].ai_attestation`). prodc records who reviewed; it cannot stop
+  the model that wrote a test from attesting it.
 
 A `DELIVERED` need also shows a **confidence**: `weak`, `medium` or `strong` (#97). It is derived
 from recorded facts, first match wins:

@@ -1,4 +1,5 @@
 # Where prodc is going: goals (why) and releases (what first, in ship order).
+# A release lists its needs, first to do first.
 # The first release with an open need is the current release; `prodc issue next` picks from it.
 
 goals:
@@ -10,5 +11,7 @@ goals:
 releases:
   - id: R-1
     text: The agent picks work with direction.
+    needs: [PD-16, PD-17, PD-19]
   - id: R-2
     text: Evidence you can trust.
+    needs: [PD-3, PD-7, PD-12, PD-15]

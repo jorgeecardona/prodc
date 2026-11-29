@@ -153,16 +153,15 @@ def _who_warnings(results: list[NeedResult], needs: list[Need], threshold: float
 
 
 def _declared_only_warnings(results: list[NeedResult]) -> None:
-    """Warn on a DELIVERED must-have whose every proof is declared, so ``--strict`` fails (#103).
+    """Warn on a DELIVERED need whose every proof is declared, so ``--strict`` fails (#103).
 
     A declared proof (``files``, ``accept``, ``prototype``, ``citation``) says something exists,
-    not that the need works. One results-backed proof clears the warning. A should-have is left
-    alone: its confidence already reads ``weak`` (#97).
+    not that the need works. One results-backed proof clears the warning.
     """
     for r in results:
-        if r.need.must and r.declared_only:
+        if r.declared_only:
             r.warnings.append(
-                "must-have DELIVERED on declared proofs only: add a results-backed proof (#103)"
+                "DELIVERED on declared proofs only: add a results-backed proof (#103)"
             )
 
 

@@ -205,7 +205,7 @@ def test_report_signal_names_the_source_type(
     assert "### Night shift" in out
 
 
-def test_report_goal_and_only_must_scope_the_needs(
+def test_report_goal_scopes_and_only_must_is_ignored(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     cfg = _project(tmp_path)
@@ -219,4 +219,4 @@ def test_report_goal_and_only_must_scope_the_needs(
     assert main(["report", "--config", str(cfg), "--goal", "G-1", "--only-must"]) == 0
     out = capsys.readouterr().out
     assert "N-1" in out
-    assert "N-2" not in out and "N-3" not in out
+    assert "N-2" in out and "N-3" not in out

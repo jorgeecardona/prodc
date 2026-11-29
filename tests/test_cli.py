@@ -85,7 +85,8 @@ def test_json_has_summary_and_grounds_warrant(
     code = main(["status", "--config", str(_project(tmp_path)), "--json"])
     payload = json.loads(capsys.readouterr().out)
     assert code == 0
-    assert payload["summary"]["total"] == 3 and payload["summary"]["must_hole"] == 1
+    assert payload["summary"]["total"] == 3
+    assert payload["summary"]["must_hole"] == payload["summary"]["hole"]  # deprecated key
     d1 = next(n for n in payload["needs"] if n["id"] == "D-1")
     assert d1["grounds"] == "delivered" and d1["warrant"] == "primary:John"
 
@@ -98,7 +99,7 @@ def test_json_summary_counts_needs_by_strongest_source(
     main(["status", "--config", str(_project(tmp_path)), "--json"])
     summary = json.loads(capsys.readouterr().out)["summary"]
     assert summary["evidence"] == {"primary": 1, "secondary": 1, "assumption": 0, "opinion": 1}
-    assert summary["must_evidence"] == {"primary": 0, "secondary": 1, "assumption": 0, "opinion": 0}
+    assert summary["must_evidence"] == summary["evidence"]  # deprecated key
 
 
 def test_min_coverage_gate_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -457,47 +458,49 @@ def test_status_scoped_to_client(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert payload["summary"]["total"] == 2
 
 
-def test_lint_fails_on_must_opinion_and_broken(
+def test_lint_fails_on_broken_and_warns_on_an_opinion(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "needs").mkdir(parents=True, exist_ok=True)
     (tmp_path / "prodc.toml").write_text('[prodc]\nneeds = ["needs/*.yaml"]\n', encoding="utf-8")
     (tmp_path / "needs" / "a.yaml").write_text(
         "needs:\n"
-        "  - id: M-1\n    text: a must with no evidence\n    must: true\n"  # must-opinion → error
+        "  - id: M-1\n    text: a need with no evidence\n    must: true\n"  # opinion → warning
         "  - id: B-1\n    text: dangling\n    proofs: [nope:x]\n",  # BROKEN → error
         encoding="utf-8",
     )
     p = str(tmp_path / "prodc.toml")
-    code = main(["lint", "--config", p])
+    code = main(["lint", "--config", p, "--all-warnings"])
     out = capsys.readouterr().out
     assert code == 1
-    assert "must-have is an opinion" in out and "BROKEN proof" in out
-    assert "2 error(s)" in out
+    assert "BROKEN proof" in out and "1 error(s)" in out
+    assert "no external evidence (no source)" in out
 
 
-def test_lint_must_opinion_message_names_the_fix(
+def test_lint_opinion_warning_names_the_fix_and_strict_fails(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "needs").mkdir(parents=True, exist_ok=True)
     (tmp_path / "prodc.toml").write_text('[prodc]\nneeds = ["needs/*.yaml"]\n', encoding="utf-8")
     (tmp_path / "needs" / "a.yaml").write_text(
-        "needs:\n  - id: L-1\n    text: a committed frontier\n    must: true\n"
+        "needs:\n  - id: L-1\n    text: a committed frontier\n"
         "    sources:\n      - kind: assumption\n        who: me\n        date: 2026-01-01\n",
         encoding="utf-8",
     )
-    assert main(["lint", "--config", str(tmp_path / "prodc.toml")]) == 1
+    p = str(tmp_path / "prodc.toml")
+    assert main(["lint", "--config", p]) == 0
     out = capsys.readouterr().out
-    assert "must-have is an opinion (only an assumption, no external evidence)" in out
-    assert "add a secondary or primary source" in out and "or lower must (#86)" in out
+    assert "no external evidence (only an assumption)" in out
+    assert "add a secondary or primary source" in out
+    assert main(["lint", "--config", p, "--strict"]) == 1
 
 
 def test_lint_clean_board_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code = main(
         ["lint", "--config", str(_project(tmp_path))]
-    )  # D-1 delivered, H-1 sourced, O-1 opinion (not must)
+    )  # D-1 delivered, H-1 sourced, O-1 opinion
     capsys.readouterr()
-    assert code == 0  # no BROKEN, no must-opinion → passes (O-1 is an opinion but not a must)
+    assert code == 0  # no BROKEN → passes; the opinion only warns
 
 
 def test_columns_table_selects_fields(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -514,11 +517,14 @@ def test_columns_unknown_errors(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert code == 2 and "unknown column" in capsys.readouterr().err
 
 
-def test_only_must_filters(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_only_must_is_ignored_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     code = main(["status", "--config", str(_project(tmp_path)), "--columns", "id", "--only-must"])
-    out = capsys.readouterr().out
+    got = capsys.readouterr()
     assert code == 0
-    assert "H-1" in out and "D-1" not in out.split("id")[-1]  # only the must-have H-1 shown
+    assert "H-1" in got.out and "D-1" in got.out
+    assert "deprecated, removed in 0.12: --only-must" in got.err
 
 
 def test_agent_prints_playbook(capsys: pytest.CaptureFixture[str]) -> None:

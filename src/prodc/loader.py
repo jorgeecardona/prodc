@@ -429,6 +429,10 @@ def _release(raw: object, where: str) -> Release:
     return Release(
         id=_as_str(tbl.get("id"), f"{where}.id"),
         text=_as_str(tbl.get("text"), f"{where}.text"),
+        needs=tuple(
+            _as_str(n, f"{where}.needs[{i}]")
+            for i, n in enumerate(_as_list(tbl.get("needs"), f"{where}.needs"))
+        ),
     )
 
 
@@ -570,7 +574,7 @@ _FILE_SHAPE = _shape(
         outcome=_shape("landed date who evidence"),
     ),
     goals=_shape("id text metric description target"),
-    releases=_shape("id text"),
+    releases=_shape("id text needs"),
     roles=_shape("id text"),
     principles=_shape(
         "id text scope revised_at implemented_in proofs",
@@ -611,9 +615,11 @@ def _unknown_keys(raw: object, shape: _Shape, where: str) -> list[str]:
 # Need fields 0.12 removes, with what to do instead. Each loads as before; a board that uses one
 # gets one line per field per run, not one per need.
 _DEPRECATED_NEED_FIELDS: dict[str, str] = {
-    "tags": "use goal:, release: or role: for structure",
-    "importance": "use must: true, or the release order",
-    "importance_set_at": "use must: true, or the release order",
+    "must": "every need is needed: put the order of work in releases: needs:",
+    "release": "list the need under releases: needs:, in the order to do it",
+    "tags": "use goal: or role:, or list the need under a release",
+    "importance": "put the order of work in releases: needs:",
+    "importance_set_at": "put the order of work in releases: needs:",
     "contradicts": "withdraw one need out_of_scope citing the principle that decides",
     "terms": "define the word in the need text",
     "expects": "leave the need a HOLE until a proof exists",
@@ -809,6 +815,7 @@ def load(config: Config) -> Model:
         {a.id for a in acc.principles},
     )
     _check_withdrawal_of(acc.needs)
+    acc.releases, acc.needs = _plan(acc.releases, acc.needs)
     _check_source_roles(acc.needs, acc.principles, {p.id for p in acc.roles})
     _check_decisions(acc.decisions, {n.id for n in acc.needs}, {p.id for p in acc.principles})
     _check_principle_scopes(acc.principles, config.principle_scopes)
@@ -829,6 +836,49 @@ def load(config: Config) -> Model:
         issues=folder.issues,
         issues_skipped=folder.skipped,
     )
+
+
+def _plan(releases: list[Release], needs: list[Need]) -> tuple[list[Release], list[Need]]:
+    """Each release with its full ordered need list, and each need with its place in the plan.
+
+    A release lists its needs. A need with the deprecated ``release:`` field and no place in a
+    list goes after the listed ones, in file order.
+
+    Raises:
+        LoaderError: for an unknown need id, a need listed twice, or a need whose ``release:``
+            names another release than the one that lists it.
+    """
+    by_id = {n.id: n for n in needs}
+    listed: dict[str, str] = {}
+    for rel in releases:
+        for nid in rel.needs:
+            if nid not in by_id:
+                raise LoaderError(f"release {rel.id!r}: needs {nid!r} is not a known need id")
+            if nid in listed:
+                raise LoaderError(
+                    f"need {nid!r} is listed twice under releases: ({listed[nid]} and {rel.id})"
+                )
+            own = by_id[nid].release
+            if own is not None and own != rel.id:
+                raise LoaderError(
+                    f"need {nid!r}: its release: is {own!r}, but release {rel.id!r} lists it"
+                )
+            listed[nid] = rel.id
+    full = [
+        replace(
+            rel,
+            needs=rel.needs
+            + tuple(n.id for n in needs if n.release == rel.id and n.id not in listed),
+        )
+        for rel in releases
+    ]
+    order = [(rel.id, nid) for rel in full for nid in rel.needs]
+    place = {nid: (rel_id, i) for i, (rel_id, nid) in enumerate(order)}
+    planned = [
+        replace(n, release=place[n.id][0], plan_position=place[n.id][1]) if n.id in place else n
+        for n in needs
+    ]
+    return full, planned
 
 
 def load_needs(config: Config) -> list[Need]:

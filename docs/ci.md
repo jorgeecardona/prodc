@@ -1,7 +1,7 @@
 # CI job
 
 Copy this job into `.gitlab-ci.yml` to run `prodc lint` on every pipeline. It fails the pipeline
-on a BROKEN proof or a must-have with no evidence.
+on a BROKEN proof. A need with no evidence is a warning.
 
 ## The job
 

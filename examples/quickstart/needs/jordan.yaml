@@ -2,7 +2,6 @@ who: jordan
 needs:
   - id: N-1
     text: "see which orders are past due at a glance"
-    must: true
     sources:
       - kind: primary
         who: Jordan

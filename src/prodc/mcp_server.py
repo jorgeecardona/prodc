@@ -121,7 +121,7 @@ def build_server(root: Path) -> MCPServer:
 
     @server.tool(annotations=_READ)
     def plan(include_drafts: bool = False, revisit_days: int | None = None) -> dict[str, Any]:
-        """What to work on next, ordered: must-have holes first."""
+        """What to work on next, ordered by the releases, then state and evidence."""
         argv = ["plan"]
         _flag(argv, "include-drafts", include_drafts)
         _flag(argv, "revisit", revisit_days)
@@ -208,7 +208,7 @@ def build_server(root: Path) -> MCPServer:
     def set(
         id: str, assignment: str, dry_run: bool = False, expect_sha: str | None = None
     ) -> dict[str, Any]:
-        """Set one field on a need, as ``key=value`` (for example ``must=true``)."""
+        """Set one field on a need, as ``key=value`` (for example ``goal=G-1``)."""
         return call(_write_flags(["set", id, assignment], dry_run, expect_sha))
 
     @server.tool(annotations=_WRITE)

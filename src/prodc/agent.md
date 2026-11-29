@@ -34,8 +34,8 @@ text tables.
 - **Every write shows a diff, and you can preview it.** Writers print the unified diff of what
   changed; pass `--dry-run` to validate and see the diff without writing. Prefer `--dry-run`
   first when you are unsure.
-- **Keep must-haves sourced.** A `must: true` need that is an opinion is the worst state on the
-  board (`prodc lint` fails on it). If you mark something a must-have, it needs real evidence.
+- **A need has no priority.** Every need is needed. To say what to do first, add its id to the
+  `needs:` list of a release, in order. Do not write `must`, `importance` or `release` on a need.
 
 ## What goes in prodc, and what does not
 
@@ -81,10 +81,9 @@ that view. A route that only redirects is not a screen: leave it out of the view
 
 Read first, then act, then check.
 
-1. **Read the board.** `prodc status` (add `--client <id>` to scope to one client, `--only-must`
-   for the must-haves). `prodc show <id>` prints one need as a citable answer. `prodc plan` ranks
-   the backlog: needs in the current release first (and any BROKEN need), then must-have HOLEs, then
-   state, then evidence strength, then recurrence across clients, then importance.
+1. **Read the board.** `prodc status` (add `--client <id>` to scope to one client). `prodc show <id>` prints one need as a citable answer. `prodc plan` ranks
+   the backlog: needs in the current release first (and any BROKEN need), then the order of the
+   `releases:` lists, then state, evidence strength and recurrence across clients.
 2. **Before a conversation with a client**, run `prodc status --client <client>`: its opinions
    (no evidence) and HOLEs (no proof) are what to ask about.
 3. **When someone describes a want**, decide: is there real evidence? If a user said it, capture
@@ -96,7 +95,7 @@ Read first, then act, then check.
 4. **Find the proof.** For a HOLE need, `prodc suggest <id>` ranks candidate proofs from the test
    suite; `prodc suggest <id> --apply` writes the best one (preview with `--dry-run`).
 5. **Gate before you hand off.** `prodc lint` is the red gate: it exits non-zero on a BROKEN proof
-   or a must-have opinion. `prodc lint --strict` *also* fails on any hygiene warning (shared proofs,
+   and warns on a need with no evidence. `prodc lint --strict` *also* fails on any warning (shared proofs,
    unlinked recurrence, stale evidence, drafts left staged too long via `[lint].draft_max_age_days`). When you want a coverage threshold in CI, `prodc status`
    carries its own gate flags (`--min-coverage`, `--max-dangling`, `--max-orphans`, `--strict`).
 
@@ -132,7 +131,7 @@ passing the last `sha_after` as `expect_sha`.
 ## Running non-interactively (CI, or no human in the loop)
 
 - **Exit codes are the contract, not the stdout.** `0` = clean; `1` = a gate failed (a BROKEN
-  proof, a must-have opinion, or a `status`/`lint` threshold you set); `2` = a usage or load error
+  proof, or a `status`/`lint` threshold you set); `2` = a usage or load error
   (bad config, unknown id, a rejected write). Branch on the code; do not infer success from text.
 - **Prefer `--json` and parse it** rather than reading the human table.
 - **Do not block on a human for something you must not fabricate.** A HOLE or an opinion left

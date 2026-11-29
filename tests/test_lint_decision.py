@@ -1,4 +1,4 @@
-"""An active decision grounds a must-have for the lint gate, and only an active one (#86)."""
+"""An active decision clears the lint warning on a need with no evidence, only if active (#86)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import pytest
 
 from prodc.cli import main
 
-_NEED = "needs:\n  - id: L-1\n    text: t\n    must: true\n"
+_NEED = "needs:\n  - id: L-1\n    text: t\n"
 
 
 def _lint(tmp_path: Path, decisions: str) -> int:
@@ -21,8 +21,11 @@ def _lint(tmp_path: Path, decisions: str) -> int:
 _DECISION = "decisions:\n  - id: D-1\n    text: d\n    needs: [L-1]\n"
 
 
-def test_active_decision_grounds_a_must_have(tmp_path: Path) -> None:
+def test_an_active_decision_clears_the_warning(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert _lint(tmp_path, _DECISION) == 0
+    assert "no external evidence" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -34,5 +37,5 @@ def test_other_decisions_do_not_ground_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], extra: str
 ) -> None:
     decisions = _DECISION + extra if extra else ""
-    assert _lint(tmp_path, decisions) == 1
+    assert _lint(tmp_path, decisions) == 0  # a warning, not an error
     assert "record the decision" in capsys.readouterr().out

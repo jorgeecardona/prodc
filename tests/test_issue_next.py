@@ -131,7 +131,7 @@ def test_an_issue_citing_two_needs_appears_once(repo: Path, capsys: Any) -> None
         ("both", "N-1"),
         ("only-two", "N-2"),
     ]
-    assert data["pick"]["why"].startswith("N-1 is rank 1 in release R1: must, HOLE")
+    assert data["pick"]["why"].startswith("N-1 is rank 1 in release R1: HOLE")
 
 
 def test_owner_counts_own_issues_as_ready(repo: Path, capsys: Any) -> None:

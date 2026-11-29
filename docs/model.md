@@ -13,7 +13,7 @@ id that other records point at and its own slot in the model; everything else is
 | **Source** | where it came from; `primary`/`secondary`/`assumption`; no primary/secondary = opinion | `sources:` on a need |
 | **Proof** | `<adapter>:<payload>` resolved against the repo | `proofs:` on a need |
 | **Goal** | measurable objective needs trace up to; `id`, `text`, `metric`, `description`, `target` | `goals:` |
-| **Release** | ship slice; list order = ship order; `id`, `text`. The current release is derived, never stored: the first release with a need not DELIVERED. `plan` ranks it first and `issue next` picks from it | `releases:` |
+| **Release** | ship slice; list order = ship order; `id`, `text`, `needs` (need ids, first to do first). The current release is derived, never stored: the first release with a need not DELIVERED. `plan` ranks it first and `issue next` picks from it | `releases:` |
 | **Role** | a named function in the product's world; `who`+`client` is an instance of it (John@Sincerely is the `owner`); `id`, `text` | `roles:` |
 | **Principle** | the vision, held as given (not validated); `scope`, `sources`, `revised_at`, guard `proofs` + `implemented_in`; an `out_of_scope` withdrawal cites it, and revising it re-opens decisions taken under it | `principles:` |
 | **Decision** | the solution chosen for a need over the `alternatives` rejected (OST), resting on which `principles`; `needs` required (what it *serves*); optional `awaits` (the research it *waits on*) | `decisions:` |
@@ -27,7 +27,7 @@ its own derived state.** Fail (a) and it is a field on a need; fail (b) and it i
 | Noun | Why it is not a need field | In use (2026-10) |
 |---|---|---|
 | Goal | many needs roll up to one goal with its own `metric`/`target` and a derived state; as a string on each need the metric would be copied and the roll-up lost. Also covers "initiative" (#80). | crm, tyko |
-| Release | the list *order* is the ship order; a string on a need has no order. The weakest keeper. | crm, tyko |
+| Release | the plan: its order and the order of its `needs` say what to do first, so the plan changes without an edit to a need. | crm, prodc |
 | Role | a declared vocabulary: the loader checks `role` against it (free-text `who` is never checked), and `status` groups by it. | tyko |
 | Principle | never counted in coverage; has its own sources, revision ripple and guard state (ENFORCED/STATED/VIOLATED/BROKEN). As a need it would be counted and would need a `who`. | crm, timbre |
 | Decision | many-to-many: one decision serves several needs, so it cannot live on one need. | crm |
@@ -190,7 +190,7 @@ that view. A route that only redirects is not a screen: leave it out of the view
 | `description` | optional free-form markdown detail (edge cases, rationale, a worked scenario); **not** EARS-checked, keeps the one-line `text` scannable (#73) |
 | `who` | the person (free text, e.g. John, Jacob) |
 | `role` | Role id: the role `who` plays; checked against declared `roles:` |
-| `must` | must-have; a must with no proof tops the board |
+| `must` | deprecated, removed in 0.12: read and ignored. Every need is needed; order work under `releases:` |
 | `contradicts` | need ids this one opposes (symmetric); `lint` flags a pair left both-live |
 | `sources` | evidence list (see ladder) |
 | `proofs` | locators (leaf needs only; a flow uses `seam`) |
@@ -211,11 +211,29 @@ that view. A route that only redirects is not a screen: leave it out of the view
 | `terms` | glossary terms this need uses (see Glossary). Each must be defined for the need's client |
 | `tags` | flat filter labels (`status --tag X`); `lint` flags singletons, near-duplicate spellings, and a tag that names a goal/role/release/client |
 | `goal` | Goal id; absent = flagged ungoaled |
-| `release` | Release id |
+| `release` | deprecated, removed in 0.12: list the need under `releases:` `needs:`. Still read: the need goes after the listed ones |
 | `expects` | The proof kind this need waits for: `test` (gherkin, pytest, vitest, playwright), `eval` (evalgate), `observed` (external), `accept` or `prototype`. Advisory: a HOLE shows `awaiting an eval`, `suggest` looks only in that kind of inventory, and `lint` warns when the wired proofs are of another kind. It never changes how a proof resolves |
 | `product` | `false` = infra/NFR, listed but not counted |
 | `withdrawn` | `reason`, `date`; a decision against the need (won't-do): always off the active board and out of coverage, with the record as its trace; set with `withdraw`, cleared with `reinstate` (#74) |
 | `answer` | `yes`/`no`/`inconclusive`: which way a settled need resolved. DELIVERED = settled; `answer` is the direction. A settled-NO (a disproven hypothesis, a failed A/B test, a refuted conjecture) is DELIVERED and still counts (a result, not a gap, not `withdrawn`). Universal: a product bet and a research question use it the same way. Authored, never computed; unset = open-ended. Flagged if set while not DELIVERED |
+
+## Planning
+
+A need says what is needed. A release says what to do, and in which order. A need has no
+priority field.
+
+```yaml
+releases:
+  - id: R-1
+    text: One accountant runs a full month for one company.
+    needs: [C-17, C-20]   # first to do first
+  - id: R-2
+    text: Individuals file their yearly return.
+    needs: [F-30]
+```
+
+A need in no release is not planned yet. The load fails on an unknown id, on a need listed twice,
+and on a need whose old `release:` field names another release than the one that lists it.
 
 ## States
 

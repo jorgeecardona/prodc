@@ -241,8 +241,7 @@ def next_issues(
             if r.need.release == current.id
             else "in the now-set (BROKEN outside the current release)"
         )
-        parts = (["must"] if r.need.must else []) + [r.state.value.upper(), warrant(r.need)]
-        why = f"{r.need.id} is rank {position} {where}: {', '.join(parts)}"
+        why = f"{r.need.id} is rank {position} {where}: {r.state.value.upper()}, {warrant(r.need)}"
         for issue in found:
             seen.add(issue.slug)
             candidates.append(Candidate(issue, r.need, position, why))

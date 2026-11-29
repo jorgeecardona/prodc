@@ -70,16 +70,14 @@ def _provenance_line(results: list[NeedResult]) -> str:
 def summary_line(s: Summary) -> str:
     """The leading gap-count line: what needs attention, and overall coverage."""
     parts: list[str] = []
-    if s.must_hole:
-        parts.append(f"{s.must_hole} must-HOLE")
     if s.broken:
         parts.append(f"{s.broken} BROKEN")
     if s.unresolved:
         parts.append(f"{s.unresolved} UNRESOLVED")
     if s.pending:
         parts.append(f"{s.pending} PENDING")
-    if s.hole - s.must_hole:
-        parts.append(f"{s.hole - s.must_hole} HOLE")
+    if s.hole:
+        parts.append(f"{s.hole} HOLE")
     if s.opinion:
         parts.append(f"{s.opinion} opinion")
     gaps = "  ·  ".join(parts) if parts else "no gaps"
@@ -106,9 +104,7 @@ def _grounds_cell(r: NeedResult) -> str:
 
 
 def _marker(need: Need) -> str:
-    """The 2-char left gutter: must beats flow when a need is both."""
-    if need.must:
-        return "!!"
+    """The 2-char left gutter: marks a flow."""
     if need.children:
         return "⊟ "
     return "  "
@@ -142,8 +138,7 @@ def render(results: list[NeedResult], wide: bool = False) -> str:
     out: list[str] = [
         row("  ", "id", "grounds", "need", "warrant"),
         "  " + "─" * (total_w - 2),
-        "  legend: !! must · ⊟ flow · * declared (no results) · "
-        "grounds = test proof · warrant = user signal",
+        "  legend: ⊟ flow · * declared (no results) · grounds = test proof · warrant = user signal",
     ]
     for who in sorted(groups):
         rs = sorted(groups[who], key=state_priority)
@@ -527,7 +522,7 @@ def render_show(
     who += f" ({need.role})" if need.role else ""
     nm = f"  {r.delivered}/{r.total}" if r.total else ""
     lines = [
-        f"{need.id}{'  !!' if need.must else ''}{'  (draft)' if need.draft else ''}  {need.text}",
+        f"{need.id}{'  (draft)' if need.draft else ''}  {need.text}",
         f"  who: {who}",
         f"  grounds: {_LABEL[r.state]}{nm}    warrant: {warrant(need)}",
         *(
@@ -642,7 +637,6 @@ def render_brief(
     if not open_:
         out.append("  (nothing open: every applicable need has evidence and a proof)")
     for r in open_:
-        bang = "!!" if r.need.must else "  "
         gaps = " · ".join(
             g
             for g in (
@@ -651,7 +645,7 @@ def render_brief(
             )
             if g
         )
-        out.append(f"  {bang} {r.need.id:<12} [{gaps}]  {r.need.text}")
+        out.append(f"  {r.need.id:<12} [{gaps}]  {r.need.text}")
     if stale:
         out.append(f"  confirm still wanted ({len(stale)} with evidence past the stale threshold):")
         for r, age in sorted(stale, key=lambda t: (-t[1], t[0].need.id)):
@@ -680,7 +674,7 @@ def render_plan(
     header = (
         f"plan: revisit: {len(ranked)} need(s) with undated or stale importance (#59)"
         if revisit
-        else "plan: ranked backlog (must + state + evidence + recurrence, importance refines)"
+        else "plan: ranked backlog (release order, then state + evidence + recurrence)"
     )
     out = [header]
     if current is not None:
@@ -688,10 +682,9 @@ def render_plan(
     for i, r in enumerate(ranked, 1):
         if now and i > 1 and ranked[i - 2].need.id in now and r.need.id not in now:
             out.append("  ---- later " + "-" * 40)
-        bang = "!!" if r.need.must else "  "
         imp = _importance_cell(r.need)
         out.append(
-            f"  {i:>3}. {bang} {r.need.id:<12} {_LABEL[r.state]:<10} "
+            f"  {i:>3}. {r.need.id:<12} {_LABEL[r.state]:<10} "
             f"{warrant(r.need):<16} {imp:<12} {r.need.text[:48]}"
         )
     return "\n".join(out)
@@ -700,7 +693,7 @@ def render_plan(
 def render_portfolio(rows: list[RepoRow], totals: PortfolioTotals | None = None) -> str:
     if not rows:
         return "  no boards found"
-    out = [f"  {'repo':<18} {'cov':>4}  {'must-HOLE':>9}  {'BROKEN':>6}   prov prim/sec/asm/op"]
+    out = [f"  {'repo':<18} {'cov':>4}  {'HOLE':>9}  {'BROKEN':>6}   prov prim/sec/asm/op"]
     for row in rows:
         if row.error is not None:
             out.append(f"  {row.repo:<18} error: {row.error}")
@@ -708,13 +701,13 @@ def render_portfolio(rows: list[RepoRow], totals: PortfolioTotals | None = None)
         p = row.provenance
         prov = f"{p['primary']}/{p['secondary']}/{p['assumption']}/{p['opinion']}"
         cov = f"{round(row.coverage * 100)}%"
-        out.append(f"  {row.repo:<18} {cov:>4}  {row.must_hole:>9}  {row.broken:>6}   {prov}")
+        out.append(f"  {row.repo:<18} {cov:>4}  {row.hole:>9}  {row.broken:>6}   {prov}")
     if totals is not None:
         cov = f"{round(totals.coverage * 100)}%"
         label = f"TOTAL ({totals.boards} boards)"
         out.append(f"  {'─' * 48}")
         out.append(
-            f"  {label:<18} {cov:>4}  {totals.must_hole:>9}  {totals.broken:>6}   "
+            f"  {label:<18} {cov:>4}  {totals.hole:>9}  {totals.broken:>6}   "
             f"{totals.delivered}/{totals.total} delivered"
         )
     return "\n".join(out)

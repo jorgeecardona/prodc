@@ -16,7 +16,7 @@ from .adapters import StorybookAdapter
 from .board import gather, path_summary
 from .config import Config
 from .glossary import collisions
-from .model import Model, NeedResult, NeedState
+from .model import Model, NeedResult, NeedState, plan_order
 from .status import active_decisions, group_state, state_priority
 
 _LABEL = {
@@ -77,18 +77,18 @@ def _warrant(r: NeedResult) -> str:
     return f"{strongest.value} ({typed})" if typed else strongest.value
 
 
-def _summary_line(total: int, delivered: int, coverage: float, must_hole: int, broken: int) -> str:
+def _summary_line(total: int, delivered: int, coverage: float, hole: int, broken: int) -> str:
     bits: list[str] = []
-    if must_hole:
-        bits.append(f"{must_hole} must-have gap{'s' if must_hole != 1 else ''}")
+    if hole:
+        bits.append(f"{hole} with no proof")
     if broken:
         bits.append(f"{broken} broken proof{'s' if broken != 1 else ''}")
-    gaps = "; ".join(bits) if bits else "no blocking gaps"
+    gaps = "; ".join(bits) if bits else "no missing or broken proofs"
     return f"**{delivered} of {total} delivered** ({round(coverage * 100)}%): {gaps}."
 
 
 def _open_questions(results: list[NeedResult], *, hide_empty: bool) -> list[str]:
-    """The Open questions section: opinions (no evidence) or HOLEs (no proof), must-haves first.
+    """The Open questions section: opinions (no evidence) or HOLEs (no proof), in plan order.
 
     Empty list when there is nothing open and ``hide_empty`` is set.
     """
@@ -99,7 +99,7 @@ def _open_questions(results: list[NeedResult], *, hide_empty: bool) -> list[str]
         and not r.need.is_withdrawn
         and (r.need.is_opinion or r.state is NeedState.HOLE)
     ]
-    open_.sort(key=lambda r: (not r.need.must, r.need.id))
+    open_.sort(key=lambda r: plan_order(r.need))
     if not open_:
         return (
             []
@@ -121,8 +121,7 @@ def _open_questions(results: list[NeedResult], *, hide_empty: bool) -> list[str]
             )
             if g
         )
-        must = "**(must)** " if r.need.must else ""
-        out.append(f"- {must}`{r.need.id}`: {r.need.text} _({gaps})_")
+        out.append(f"- `{r.need.id}`: {r.need.text} _({gaps})_")
     out.append("")
     return out
 
@@ -189,7 +188,7 @@ def render_markdown(
                 summary.total,
                 summary.delivered,
                 summary.coverage,
-                summary.must_hole,
+                summary.hole,
                 summary.broken,
             )
         ]
@@ -219,12 +218,9 @@ def render_markdown(
             out.append("| need | state | text | user signal |")
             out.append("|---|---|---|---|")
             for r in rs:
-                must = "**(must)** " if r.need.must else ""
                 text = r.need.text.replace("|", "\\|")
                 conf = f" ({r.confidence.value})" if r.confidence else ""
-                out.append(
-                    f"| {r.need.id} | {_LABEL[r.state]}{conf} | {must}{text} | {_warrant(r)} |"
-                )
+                out.append(f"| {r.need.id} | {_LABEL[r.state]}{conf} | {text} | {_warrant(r)} |")
             out.append("")
 
     # Stories: the rendered component state behind each Storybook proof, so a reviewer reads

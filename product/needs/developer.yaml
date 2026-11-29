@@ -8,9 +8,8 @@ needs:
       options ready, and an agent cannot answer them.
     sources:
       - {kind: secondary, date: 2026-11-06, locator: "https://gitlab.com/cardona-oss/prodc/-/work_items/113"}
-    must: true
     proofs:
-      - "test:tests/test_inbox.py::test_inbox_lists_must_opinions_and_warrant_concerns"
+      - "test:tests/test_inbox.py::test_inbox_lists_opinions_and_warrant_concerns"
       - "test:tests/test_inbox.py::test_inbox_only_lists_and_never_writes"
     goal: G-1
 
@@ -21,7 +20,8 @@ needs:
     sources:
       - {kind: secondary, date: 2026-11-06, locator: "https://gitlab.com/cardona-oss/prodc/-/work_items/114"}
     proofs:
-      - "test:tests/test_inbox.py::test_warrants_lists_only_must_needs_no_person_reviewed"
+      - "test:tests/test_inbox.py::test_warrants_lists_every_delivered_need_that_still_needs_a_review"
+      - "test:tests/test_inbox.py::test_warrants_accepts_an_ai_pass_when_the_board_counts_it"
     goal: G-1
 
   - id: PD-3
@@ -33,7 +33,6 @@ needs:
     proofs:
       - "test:tests/test_lint_baseline.py::test_baseline_hides_known_warnings_and_shows_new_ones"
     goal: G-2
-    release: R-2
 
   - id: PD-4
     text: >
@@ -79,7 +78,6 @@ needs:
       - "test:tests/test_anchor.py::test_path_forms_resolve_to_the_file"
       - "test:tests/test_anchor.py::test_line_anchor_without_a_quote"
     goal: G-2
-    release: R-2
 
   - id: PD-8
     text: >
@@ -126,7 +124,6 @@ needs:
     draft: false
     draft_added: '2026-11-12'
     goal: G-2
-    release: R-2
   - id: PD-15
     text: When a need is proved by a Storybook story, the developer can see it DELIVERED
       only when the story's test passed, not when the story merely exists.
@@ -140,7 +137,6 @@ needs:
     draft: false
     draft_added: '2026-11-12'
     goal: G-2
-    release: R-2
   - id: PD-16
     text: When the developer has an idea for the product and does not yet know which need
       it serves, they can record it so it is not lost, and it does not count as a need
@@ -160,7 +156,6 @@ needs:
     draft: false
     draft_added: '2026-11-12'
     goal: G-1
-    release: R-1
   - id: PD-17
     text: When a need is about how the product looks (visual order, spacing, consistent
       elements, colour), the developer can see whether a judge other than the coding agent
@@ -179,9 +174,7 @@ needs:
       observed_at: '2026-11-12'
     draft: false
     draft_added: '2026-11-12'
-    must: true
     goal: G-1
-    release: R-1
   - id: PD-19
     text: >
       When an agent picks the next piece of work, it can take an issue linked to the most
@@ -196,7 +189,19 @@ needs:
       - "test:tests/test_issue_next.py::test_walks_down_past_a_need_without_issue"
       - "test:tests/test_issue_next.py::test_no_linked_issue_lists_the_needs"
     goal: G-1
-    release: R-1
+  - id: PD-20
+    text: When the order of work changes, the developer can change the plan without
+      editing the needs.
+    sources:
+    - kind: secondary
+      who: developer
+      date: '2026-11-29'
+      locator: design chat with the maintainer, 29-11-2026
+      note: Planning what to do is different from saying what is needed.
+    goal: G-1
+    proofs:
+    - test:tests/test_plan_order.py::test_plan_follows_the_order_in_each_release
+    - test:tests/test_plan_order.py::test_a_wrong_release_list_is_a_load_error
 
 decisions:
   - id: DEC-1
@@ -204,4 +209,18 @@ decisions:
       review is enough.
     needs:
     - PD-2
+    decided_at: '2026-11-29'
+    withdrawn:
+      reason: 'Replaced by DEC-2: prodc no longer treats must needs apart.'
+      date: '2026-11-29'
+  - id: DEC-2
+    text: '[lint].ai_attestation decides whether an AI review is enough.'
+    needs:
+    - PD-2
+    decided_at: '2026-11-29'
+  - id: DEC-3
+    text: 'Every need is needed: a need has no priority. Releases list the needs in
+      the order to do them, and lint warns on a need without evidence.'
+    needs:
+    - PD-20
     decided_at: '2026-11-29'

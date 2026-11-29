@@ -4,6 +4,23 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.10] - 2026-11-29
+
+### Changed
+
+- A release lists its needs under `needs:`, first to do first, and `plan` follows that order. A
+  need in no release is not planned, and `lint` no longer warns about it.
+- `lint` warns on any need with no external evidence and no decision. It no longer fails on one.
+- `inbox` lists every such need, and `inbox --warrants` lists every delivered need that still
+  needs a review. `[lint].ai_attestation = "counts"` makes a passing AI review enough.
+- The warning for a need delivered on declared proofs only applies to every need.
+
+### Deprecated (removed in 0.12)
+
+- `must` on a need, and `--only-must`: read and ignored. Every need is needed. The JSON keys
+  `must_hole` and `must_evidence` repeat `hole` and `evidence`.
+- `release:` on a need: list the need under the release. The field is still read.
+
 ## [0.11.9] - 2026-11-29
 
 ### Added

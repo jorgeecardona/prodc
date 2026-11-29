@@ -87,7 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="COLS",
         help="flat table of just these columns, e.g. id,state,text,warrant",
     )
-    st.add_argument("--only-must", action="store_true", help="show only must-have needs")
+    st.add_argument("--only-must", action="store_true", help="deprecated, removed in 0.12: ignored")
     st.add_argument(
         "--include-drafts",
         action="store_true",
@@ -126,7 +126,7 @@ def build_parser() -> argparse.ArgumentParser:
     ln = sub.add_parser(
         "lint",
         parents=[config, json_out],
-        help="gate the board: fail on BROKEN proofs and must-opinions",
+        help="gate the board: fail on BROKEN proofs",
     )
     ln.add_argument("--strict", action="store_true", help="also fail on any hygiene warning")
     ln.add_argument(
@@ -170,14 +170,14 @@ def build_parser() -> argparse.ArgumentParser:
     ib.add_argument(
         "--warrants",
         action="store_true",
-        help="list delivered must-haves that no person has reviewed, with their proofs (#114)",
+        help="list delivered needs that still need a review, with their proofs (#114)",
     )
     ib.set_defaults(func=cmd_inbox)
 
     pl = sub.add_parser(
         "plan",
         parents=[config, json_out],
-        help="ranked backlog from must + state + evidence (+ importance)",
+        help="ranked backlog: release order, then state and evidence",
     )
     pl.add_argument(
         "--include-drafts", action="store_true", help="include draft (staged) needs (#60)"
@@ -739,7 +739,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--client", default=None, metavar="ID", help="scope the report to one client (as `status`)"
     )
     rp.add_argument("--goal", default=None, metavar="ID", help="only needs serving this goal")
-    rp.add_argument("--only-must", action="store_true", help="only must-have needs")
+    rp.add_argument("--only-must", action="store_true", help="deprecated, removed in 0.12: ignored")
     rp.add_argument("--title", default=None, help="replace the heading (md only; the stamp stays)")
     rp.add_argument(
         "--hide-empty",
@@ -749,7 +749,7 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument(
         "--only-open",
         action="store_true",
-        help="md only: just the Open questions brief (opinions and HOLEs, must-haves first)",
+        help="md only: just the Open questions brief (opinions and HOLEs, in plan order)",
     )
     rp.set_defaults(func=cmd_report)
 

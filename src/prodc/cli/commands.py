@@ -151,24 +151,38 @@ from .serialize import (
 
 
 def _lint_errors(results: list[NeedResult], decisions: list[Decision]) -> list[str]:
-    """Hard problems a lint gate fails on: a dangling proof, or a must-have nothing grounds.
+    """Hard problems a lint gate fails on: a dangling proof."""
+    return [
+        f"{r.need.id}: BROKEN proof: {'; '.join(r.detail)}"
+        for r in sorted(results, key=lambda x: x.need.id)
+        if r.state is NeedState.BROKEN
+    ]
 
-    An active decision grounds a must-have here, because it records the commitment. It does not
-    make the need evidenced: ``is_opinion`` stays true, so the need still reads WEAK (#86).
+
+def _opinion_warnings(
+    results: list[NeedResult], decisions: list[Decision]
+) -> list[tuple[str, str]]:
+    """A warning for each committed need with no external evidence and no decision (#86).
+
+    An active decision records the commitment, so it clears the warning. It does not make the
+    need evidenced: ``is_opinion`` stays true, so the need still reads WEAK.
     """
-    errors: list[str] = []
     decided = {nid for d in active_decisions(decisions) for nid in d.needs}
+    out: list[tuple[str, str]] = []
     for r in sorted(results, key=lambda x: x.need.id):
-        if r.state is NeedState.BROKEN:
-            errors.append(f"{r.need.id}: BROKEN proof: {'; '.join(r.detail)}")
-        if r.need.must and r.need.is_opinion and r.need.id not in decided:
-            has = "only an assumption" if r.need.only_assumption else "no source"
-            errors.append(
-                f"{r.need.id}: must-have is an opinion ({has}, no external evidence): add a "
-                "secondary or primary source that records why it is wanted, record the decision "
-                "that commits to it, or lower must (#86)"
+        need = r.need
+        if not (need.counts_toward_coverage and need.stage is Stage.COMMITTED):
+            continue
+        if need.is_opinion and need.id not in decided:
+            has = "only an assumption" if need.only_assumption else "no source"
+            out.append(
+                (
+                    need.id,
+                    f"no external evidence ({has}): add a secondary or primary source that "
+                    "records why it is wanted, or record the decision that commits to it (#86)",
+                )
             )
-    return errors
+    return out
 
 
 _VOLATILE_COUNT = re.compile(r"\d+")
@@ -217,7 +231,7 @@ def group_repeats(warnings: list[tuple[str, str]]) -> list[tuple[str, str]]:
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
-    """Gate the board: fail on hard problems (BROKEN, must-opinion); list hygiene warnings.
+    """Gate the board: fail on hard problems (BROKEN); list hygiene warnings.
 
     The red-gate counterpart to `status`. Drift is a CI failure, not something you notice
     by eye. `--strict` also fails on any hygiene warning.
@@ -280,6 +294,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     # withdrawn/non-product needs is engineering with no live product reason; a decision decided
     # under a principle that was revised later comes back up (the same ripple a withdrawal gets).
     decisions = list(model.decisions)
+    warnings += _opinion_warnings(results, decisions)
     for d in orphaned_decisions(decisions, needs):
         warnings.append(
             (
@@ -308,7 +323,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
         | {n.client for n in needs if n.client is not None}
     )
     warnings += tag_warnings(needs, structural_ids, cfg.duplicate_threshold)
-    # Releases: an unscheduled need, a must parked after the current release, an empty release.
+    # Releases: an empty release.
     warnings += release_warnings(results, list(model.releases))
     # View inventory hygiene (#102, #106, #104, #108): an untyped view, an orphan view, a link
     # without its reason, and (opt in) a view no need points at. A dangling link is an error.
@@ -431,6 +446,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
+    if args.only_must:
+        warn_deprecated("--only-must", "every need is needed: drop the flag")
     loaded = load_or_report(args)
     if loaded is None:
         return 2
@@ -516,8 +533,6 @@ def cmd_status(args: argparse.Namespace) -> int:
             suffix = f" ({extra})" if extra else ""
             print(f"withdrawn: {withdrawn_count} (decided against){suffix} (#74)")
         visible = [r for r in results if r.need.product]
-        if args.only_must:
-            visible = [r for r in visible if r.need.must]
         if args.columns:
             print(render_columns(visible, args.columns))
             return exit_code(args, summary, sum(len(v) for v in orphan_map.values()))
@@ -633,7 +648,9 @@ def cmd_inbox(args: argparse.Namespace) -> int:
     cfg, model = loaded
     if args.warrants:
         needs = board_needs(list(model.needs), include_drafts=False)
-        items = warrant_queue(resolve(needs, cfg.adapters, cfg.source_adapters))
+        results = resolve(needs, cfg.adapters, cfg.source_adapters)
+        current = current_release(results, list(model.releases))
+        items = warrant_queue(results, ai_counts=cfg.ai_attestation == "counts", current=current)
     else:
         items = inbox(list(model.needs), list(model.decisions))
     print(inbox_json(items) if args.json else render_inbox(items))
@@ -641,7 +658,7 @@ def cmd_inbox(args: argparse.Namespace) -> int:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    """Emit a ranked backlog from recorded inputs: must+state+evidence, importance refines."""
+    """Emit a ranked backlog from recorded inputs: the release order, then state and evidence."""
     loaded = load_or_report(args)
     if loaded is None:
         return 2
@@ -654,7 +671,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
     now = now_ids(results, releases)
     revisit = args.revisit is not None
     if revisit:
-        warn_deprecated("prodc plan --revisit", "use must: true, or the release order")
+        warn_deprecated("prodc plan --revisit", "put the order of work in releases: needs:")
         today = date.today()
         results = [r for r in results if importance_revisit_due(r.need, today, args.revisit)]
     if args.json:
@@ -1305,7 +1322,7 @@ def _repo_row(config_path: str) -> RepoRow:
         repo=cfg.board_name,
         delivered=s.delivered,
         total=s.total,
-        must_hole=s.must_hole,
+        hole=s.hole,
         broken=s.broken,
         coverage=round(s.coverage, 4),
         provenance=provenance_counts(results),
@@ -1313,7 +1330,7 @@ def _repo_row(config_path: str) -> RepoRow:
 
 
 def cmd_portfolio(args: argparse.Namespace) -> int:
-    """Roll up many boards into one scoreboard: coverage, must-HOLEs, provenance per board.
+    """Roll up many boards into one scoreboard: coverage, HOLEs, provenance per board.
 
     Each argument is a ``prodc.toml`` path or a directory to discover boards under (every
     ``prodc.toml`` beneath it, pruning VCS/vendor/build and hidden dirs, capped at ``--max-depth``).
@@ -1336,7 +1353,11 @@ def cmd_portfolio(args: argparse.Namespace) -> int:
     rows = [_repo_row(path) for path in unique]
     totals = portfolio_totals(rows)
     if args.json:
-        payload = {"boards": [asdict(r) for r in rows], "totals": asdict(totals)}
+        # must_hole is deprecated, removed in 0.12: it repeats hole for scripts that read it.
+        payload = {
+            "boards": [{**asdict(r), "must_hole": r.hole} for r in rows],
+            "totals": {**asdict(totals), "must_hole": totals.hole},
+        }
         print(json.dumps(payload, indent=2))
     else:
         print(render_portfolio(rows, totals))
@@ -1393,11 +1414,13 @@ def cmd_diff(args: argparse.Namespace) -> int:
 
 def cmd_report(args: argparse.Namespace) -> int:
     """Render the board as a readable markdown document. A file a PM can read, share, or print."""
+    if args.only_must:
+        warn_deprecated("--only-must", "every need is needed: drop the flag")
     loaded = load_or_report(args)
     if loaded is None:
         return 2
     cfg, model = loaded
-    if args.client or args.goal or args.only_must:
+    if args.client or args.goal:
         # replace keeps every other noun (principles, decisions, …); a hand-rolled Model(...)
         # silently dropped them, which breaks the moment the report renders them (#0.4).
         scoped = list(model.needs)
@@ -1405,8 +1428,6 @@ def cmd_report(args: argparse.Namespace) -> int:
             scoped = applicable_needs(scoped, args.client)
         if args.goal:
             scoped = [n for n in scoped if n.goal == args.goal]
-        if args.only_must:
-            scoped = [n for n in scoped if n.must]
         model = replace(model, needs=tuple(scoped))
     if args.format != "md" and (args.title or args.hide_empty or args.only_open):
         print(

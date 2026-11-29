@@ -7,6 +7,7 @@ sub-needs. ``HOLE`` (no proof) is deliberately not a failure. It is an honest ga
 from __future__ import annotations
 
 import contextlib
+import sys
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import pairwise
@@ -618,12 +619,20 @@ class Summary:
     delivered: int
     pending: int
     hole: int
-    must_hole: int  # a HOLE on a must-have: the top of the board
     broken: int  # a dangling proof locator
     unresolved: int  # a proof whose source could not be read (e.g. sibling repo absent)
     opinion: int  # a need with no source of any kind
     evidence: EvidenceCounts = EvidenceCounts()  # leaf needs by strongest source kind (#120)
-    must_evidence: EvidenceCounts = EvidenceCounts()  # the same, for must-have leaf needs
+
+    @property
+    def must_hole(self) -> int:
+        """Deprecated, removed in 0.12: every need is needed, so this is :attr:`hole`."""
+        return self.hole
+
+    @property
+    def must_evidence(self) -> EvidenceCounts:
+        """Deprecated, removed in 0.12: every need is needed, so this is :attr:`evidence`."""
+        return self.evidence
 
     @property
     def coverage(self) -> float:
@@ -651,12 +660,10 @@ def summarize(results: list[NeedResult]) -> Summary:
         delivered=by_state[NeedState.DELIVERED],
         pending=by_state[NeedState.PENDING],
         hole=by_state[NeedState.HOLE],
-        must_hole=sum(1 for r in leaves if r.need.must and r.state is NeedState.HOLE),
         broken=by_state[NeedState.BROKEN],
         unresolved=by_state[NeedState.UNRESOLVED],
         opinion=sum(1 for r in leaves if r.need.is_opinion),
         evidence=_evidence_counts([r.need for r in leaves]),
-        must_evidence=_evidence_counts([r.need for r in leaves if r.need.must]),
     )
 
 
@@ -856,39 +863,54 @@ _STATE_RANK = {
 
 
 def state_priority(r: NeedResult) -> int:
-    """Attention order for a need: must-HOLE first, then BROKEN … DELIVERED last.
+    """Attention order for a need: BROKEN first, DELIVERED last.
 
     The single source of truth for both the board sort and the backlog rank.
     """
-    if r.need.must and r.state is NeedState.HOLE:
-        return 0
     return _STATE_RANK[r.state]
+
+
+_UNPLANNED = sys.maxsize
 
 
 def _rank_key(
     r: NeedResult, recurrence_counts: dict[str, int], now: frozenset[str] = frozenset()
-) -> tuple[int, int, int, int, int, str]:
+) -> tuple[int, int, int, int, int, int, int, str]:
     """Pure ordering over recorded inputs only. Never a conjured score (#34).
 
     0. now: a need in the now-set (see :func:`now_ids`) sorts before every other need. With no
        releases declared the now-set is empty, so this tier changes nothing.
-    1. must + state: a must-HOLE sits at the top, then BROKEN, PENDING, …, DELIVERED.
-    2. evidence kind: a real `interview` outranks `proxy`/`internal`/opinion at the same
+    1. BROKEN: a broken proof is a regression, so it comes first.
+    2. plan: the place a release gives the need, first release and first listed first. A
+       DELIVERED need has nothing left to plan, so it counts as not planned.
+    3. state: PENDING, UNRESOLVED, HOLE, then DELIVERED.
+    4. evidence kind: a real `interview` outranks `proxy`/`internal`/opinion at the same
        state, because a user actually asked. This is what reorders the author's guesses.
-    3. recurrence: how many clients share this baseline (#51). Breadth of demand is a
+    5. recurrence: how many clients share this baseline (#51). Breadth of demand is a
        first-order, objective signal, so it outranks the author's importance guess.
-    4. `importance`: the author's optional ordinal, higher first; absent falls to the back
-       of its tier, so it only refines 1-3 and never invents priority where none was set.
+    6. `importance` (deprecated): the author's optional ordinal, higher first.
 
     The now tier is a plan tier only: :func:`state_priority` and the ``status`` sort do not use it.
     """
     now_rank = 0 if r.need.id in now else 1
-    state_rank = state_priority(r)
+    broken_rank = 0 if r.state is NeedState.BROKEN else 1
+    position = r.need.plan_position
+    if position is None or r.state is NeedState.DELIVERED:
+        position = _UNPLANNED
     kind = r.need.strongest_kind
     kind_rank = list(SourceKind).index(kind) if kind is not None else len(SourceKind)
     recurrence_rank = -recurrence_counts.get(r.need.id, 0)
     importance_rank = -(r.need.importance or 0)
-    return (now_rank, state_rank, kind_rank, recurrence_rank, importance_rank, r.need.id)
+    return (
+        now_rank,
+        broken_rank,
+        position,
+        state_priority(r),
+        kind_rank,
+        recurrence_rank,
+        importance_rank,
+        r.need.id,
+    )
 
 
 def rank(
@@ -947,39 +969,21 @@ def now_ids(results: list[NeedResult], releases: list[Release]) -> frozenset[str
 
 
 def release_warnings(results: list[NeedResult], releases: list[Release]) -> list[tuple[str, str]]:
-    """Release hygiene for ``lint``: ``(id, warning)`` pairs. Silent when no release is declared.
+    """Release hygiene for ``lint``: ``(id, warning)`` pairs for releases with nothing to do.
 
-    Over the counted board needs (no drafts, no withdrawn, no flows):
-
-    - unscheduled: a need not DELIVERED names no release.
-    - a must need sits in a release after the current one.
-    - an empty release: no need names it.
+    A release is empty when no committed need counted for coverage is in it. A need in no
+    release is not planned yet, which is not a warning.
     """
-    if not releases:
-        return []
-    board = [
-        r for r in results if r.need.counts_toward_coverage and r.need.stage is Stage.COMMITTED
+    used = {
+        r.need.release
+        for r in results
+        if r.need.counts_toward_coverage and r.need.stage is Stage.COMMITTED
+    }
+    return [
+        (rel.id, "empty release: it lists no committed need")
+        for rel in releases
+        if rel.id not in used
     ]
-    order = {rel.id: i for i, rel in enumerate(releases)}
-    current = current_release(board, releases)
-    out: list[tuple[str, str]] = []
-    for r in sorted(board, key=lambda x: x.need.id):
-        rel = r.need.release
-        if rel is None and r.state is not NeedState.DELIVERED:
-            out.append((r.need.id, "unscheduled: releases are declared, but this need names none"))
-        elif (
-            r.need.must and rel in order and current is not None and order[rel] > order[current.id]
-        ):
-            out.append(
-                (
-                    r.need.id,
-                    f"must need in release {rel}, after the current release {current.id}: "
-                    "move it to an earlier release or drop must",
-                )
-            )
-    used = {r.need.release for r in board}
-    out += [(rel.id, "empty release: no need names it") for rel in releases if rel.id not in used]
-    return out
 
 
 def goal_report(

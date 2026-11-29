@@ -18,7 +18,7 @@ from pathlib import Path
 from ..config import Config, ConfigError
 from ..deprecation import unique
 from ..loader import LoaderError, load
-from ..model import Model, NeedResult, NeedState
+from ..model import Model, NeedResult, NeedState, plan_order
 from ..status import Summary
 from ..writer import Edit
 
@@ -110,9 +110,9 @@ def emit_edit(edit: Edit, dry_run: bool, as_json: bool) -> int:
 
 def brief_open(results: list[NeedResult]) -> list[NeedResult]:
     """The meeting agenda: needs that are opinions (no evidence) or HOLEs (no proof),
-    must-haves first, then by id."""
+    in plan order, then by id."""
     open_ = [r for r in results if r.need.is_opinion or r.state is NeedState.HOLE]
-    open_.sort(key=lambda r: (not r.need.must, r.need.id))
+    open_.sort(key=lambda r: plan_order(r.need))
     return open_
 
 
@@ -123,7 +123,7 @@ class RepoRow:
     repo: str
     delivered: int
     total: int
-    must_hole: int
+    hole: int
     broken: int
     coverage: float
     provenance: dict[str, int]
@@ -141,7 +141,7 @@ class PortfolioTotals:
     boards: int  # how many boards loaded cleanly and are summed here
     delivered: int
     total: int
-    must_hole: int
+    hole: int
     broken: int
     coverage: float
 
@@ -155,7 +155,7 @@ def portfolio_totals(rows: list[RepoRow]) -> PortfolioTotals:
         boards=len(ok),
         delivered=delivered,
         total=total,
-        must_hole=sum(r.must_hole for r in ok),
+        hole=sum(r.hole for r in ok),
         broken=sum(r.broken for r in ok),
         coverage=round(delivered / total, 4) if total else 0.0,
     )

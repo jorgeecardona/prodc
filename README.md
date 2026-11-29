@@ -32,14 +32,13 @@ gaps: 2 HOLE  ·  1 opinion    coverage 1/3 (33%)
 
       N-2  HOLE                   export the day's delivery run sheet                 secondary
       N-3  HOLE                   implement a settings page                           opinion
-  !!  N-1  DELIVERED* (weak) 1/1  see which orders are past due at a glance           primary:Jordan
+      N-1  DELIVERED* (weak) 1/1  see which orders are past due at a glance           primary:Jordan
 ```
 
 (output trimmed: header, legend and warnings removed)
 
 How to read it:
 
-- `!!` marks a must-have.
 - HOLE: the need has no proof.
 - opinion: the need has no primary or secondary source.
 - `*`: the proof is declared by a tag, and no test results were loaded.
@@ -93,7 +92,6 @@ who: jordan
 needs:
   - id: N-1
     text: "see which orders are past due at a glance"
-    must: true
     sources:
       - kind: primary
         who: Jordan
@@ -138,10 +136,10 @@ jordan    1 DELIVERED   2 HOLE
        ⚠ EARS: no observable outcome. Try 'When <trigger>, <who> can <outcome>'
       N-3  HOLE                   implement a settings page                           opinion
        ⚠ text may be a solution in disguise (starts with 'implement')
-  !!  N-1  DELIVERED* (weak) 1/1  see which orders are past due at a glance           primary:Jordan
+      N-1  DELIVERED* (weak) 1/1  see which orders are past due at a glance           primary:Jordan
        ⚠ EARS: no observable outcome. Try 'When <trigger>, <who> can <outcome>'
        ⚠ DELIVERED on an unattested proof link (warrant not reviewed) (#13)
-       ⚠ must-have DELIVERED on declared proofs only: add a results-backed proof (#103)
+       ⚠ DELIVERED on declared proofs only: add a results-backed proof (#103)
 ```
 
 N-1 is DELIVERED because a tagged scenario proves it. The `*` means the state comes from the tag,
@@ -165,7 +163,7 @@ prodc set N-2 proofs+="web:orders.feature#Export the run sheet"
 
 prodc status      # gaps: 1 PENDING · 1 HOLE   (N-2 is PENDING: the scenario exists)
                   # (skip writing the scenario and the proof points at nothing: BROKEN, lint exits 1)
-prodc lint        # CI gate: exit 1 on a BROKEN proof or a must-have with no evidence
+prodc lint        # CI gate: exit 1 on a BROKEN proof; warns on a need with no evidence
 ```
 
 If you rename a scenario and do not update the need, the proof becomes BROKEN and `prodc lint`
@@ -190,7 +188,7 @@ The Python modules are not a public API. Use the CLI, `--json` and the YAML file
 
 - Source kinds: `primary` (the user's own words), `secondary` (a report, a ticket, an internal
   doc), or `assumption` (a guess). A need with no primary or secondary source is an opinion.
-  `lint` fails on a must-have opinion; `status --strict` fails on any opinion.
+  `lint` warns on an opinion; `status --strict` fails on any opinion.
 - Proof adapters: Gherkin scenarios and tags, pytest node ids, vitest tests, Playwright tests,
   Storybook stories, file existence, human sign-off, citations, eval metric gates, external
   result files, and a generic `command`. Give it cucumber-json or JUnit XML to use real test

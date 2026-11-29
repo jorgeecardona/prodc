@@ -7,18 +7,18 @@ the human. Each item names the command for every option, ready to run.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
-from .model import AttestationKind, Decision, Need, Verdict, board_needs
+from .model import AttestationKind, Decision, Need, Release, Verdict, board_needs
 from .status import NeedResult, NeedState, active_decisions
 
 
 class InboxKind(StrEnum):
     """Why a person has to look at a need."""
 
-    MUST_OPINION = "must_opinion"  # a must-have with no external evidence and no decision
+    OPINION = "opinion"  # a need with no external evidence and no decision
     WARRANT_REVIEW = "warrant_review"  # a warrant review returned concerns or fail
-    MUST_WARRANT = "must_warrant"  # a delivered must-have that no person has reviewed (#114)
+    UNREVIEWED = "unreviewed"  # a delivered need whose proofs still need a review (#114)
 
 
 @dataclass(frozen=True)
@@ -41,22 +41,22 @@ class InboxItem:
     proofs: tuple[str, ...] = ()  # filled for a warrant to review, so it shows beside the need
 
 
-def _must_opinion(need: Need) -> InboxItem:
+def _opinion(need: Need) -> InboxItem:
     has = "only an assumption" if need.only_assumption else "no source"
     return InboxItem(
         need_id=need.id,
         text=need.text,
-        kind=InboxKind.MUST_OPINION,
-        reason=f"must-have with {has}",
+        kind=InboxKind.OPINION,
+        reason=f"need with {has}",
         options=(
             InboxOption(
                 "record the decision that commits to it",
                 f"prodc add decision D-? --needs {need.id} --text '...'",
             ),
-            InboxOption("lower must", f"prodc set {need.id} must=false"),
             InboxOption(
                 "add a real source", f"prodc capture {need.id} --kind secondary --locator ..."
             ),
+            InboxOption("withdraw the need", f"prodc withdraw {need.id} --reason '...'"),
         ),
     )
 
@@ -82,13 +82,13 @@ def _warrant_review(need: Need) -> InboxItem:
 
 
 def inbox(needs: list[Need], decisions: list[Decision]) -> list[InboxItem]:
-    """Every open human decision on the active board, must-have opinions first, by need id.
+    """Every open human decision on the active board, opinions first, by need id.
 
-    A must-have opinion that an active decision covers is not open. Drafts are skipped.
+    An opinion that an active decision covers is not open. Drafts and flows are skipped.
     """
     decided = {nid for d in active_decisions(decisions) for nid in d.needs}
     active = sorted(board_needs(needs, include_drafts=False), key=lambda n: n.id)
-    items = [_must_opinion(n) for n in active if n.must and n.is_opinion and n.id not in decided]
+    items = [_opinion(n) for n in active if n.is_opinion and not n.children and n.id not in decided]
     items += [
         _warrant_review(n)
         for n in active
@@ -99,39 +99,68 @@ def inbox(needs: list[Need], decisions: list[Decision]) -> list[InboxItem]:
     return items
 
 
-def _must_warrant(need: Need) -> InboxItem:
-    att = need.attestation
-    reason = "must-have delivered, not reviewed"
+class ReviewUrgency(IntEnum):
+    """Why a delivered need waits for a review, most urgent first."""
+
+    DID_NOT_PASS = 0  # a review exists and its verdict is not pass
+    DECLARED_ONLY = 1  # no result file backs any proof, so only a reviewer can vouch for it
+    UNREVIEWED = 2  # nobody reviewed it
+    AI_ONLY = 3  # an AI passed it, on a board that asks for a person
+
+
+def _urgency(r: NeedResult, ai_counts: bool) -> ReviewUrgency | None:
+    """How urgent the review of a delivered need is, or None when its review is enough."""
+    att = r.need.attestation
+    if att is not None:
+        if att.verdict is not Verdict.PASS:
+            return ReviewUrgency.DID_NOT_PASS
+        if att.kind is AttestationKind.HUMAN or ai_counts:
+            return None
+    if r.declared_only:
+        return ReviewUrgency.DECLARED_ONLY
+    return ReviewUrgency.UNREVIEWED if att is None else ReviewUrgency.AI_ONLY
+
+
+def _unreviewed(r: NeedResult) -> InboxItem:
+    att = r.need.attestation
+    reason = "delivered, not reviewed"
     if att is not None:
         said = att.verdict.value if att.verdict else "no verdict"
         note = f": {att.comment}" if att.comment else ""
-        reason = f"must-have delivered, only AI review by {att.who} ({said}){note}"
+        kind = "AI" if att.kind is AttestationKind.AI else "human"
+        reason = f"delivered, {kind} review by {att.who} ({said}){note}"
+    if r.declared_only:
+        reason += "; declared proofs only"
     return InboxItem(
-        need_id=need.id,
-        text=need.text,
-        kind=InboxKind.MUST_WARRANT,
+        need_id=r.need.id,
+        text=r.need.text,
+        kind=InboxKind.UNREVIEWED,
         reason=reason,
         options=(
             InboxOption(
                 "after you read the proofs",
-                f"prodc attest {need.id} --verdict pass --by <you> --date <today>",
+                f"prodc attest {r.need.id} --verdict pass --by <you> --date <today>",
             ),
         ),
-        proofs=need.proofs,
+        proofs=r.need.proofs,
     )
 
 
-def warrant_queue(results: list[NeedResult]) -> list[InboxItem]:
-    """Delivered must-haves that no person has reviewed, by need id (#114).
+def warrant_queue(
+    results: list[NeedResult], *, ai_counts: bool = False, current: Release | None = None
+) -> list[InboxItem]:
+    """Delivered needs whose proofs still need a review (#114). Flows are skipped.
 
-    Only ``must`` needs ask for a person: an AI review is enough for the others. Flows are skipped.
+    A passing review by a person is enough. A passing AI review is enough only when ``ai_counts``
+    (``[lint].ai_attestation = "counts"``). The order is: needs of the ``current`` release,
+    then :class:`ReviewUrgency`, then id.
     """
-    return [
-        _must_warrant(r.need)
-        for r in sorted(results, key=lambda r: r.need.id)
-        if r.need.must
-        and r.state is NeedState.DELIVERED
-        and r.need.proofs
-        and not r.need.children
-        and (r.need.attestation is None or r.need.attestation.kind is AttestationKind.AI)
-    ]
+    queue: list[tuple[bool, ReviewUrgency, str, NeedResult]] = []
+    for r in results:
+        if r.state is not NeedState.DELIVERED or not r.need.proofs or r.need.children:
+            continue
+        urgency = _urgency(r, ai_counts)
+        if urgency is not None:
+            later = current is None or r.need.release != current.id
+            queue.append((later, urgency, r.need.id, r))
+    return [_unreviewed(r) for *_, r in sorted(queue, key=lambda q: q[:3])]
