@@ -4,6 +4,13 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.13] - 2026-12-01
+
+### Fixed
+
+- `issue file` and `issue update` refuse `needs` or `sources` that the folder's `field_order` does
+  not list, and say what to add. Before, they wrote a file that `issue check` rejected (#131).
+
 ## [0.11.12] - 2026-11-29
 
 ### Changed

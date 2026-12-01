@@ -475,6 +475,41 @@ def test_writes_stay_inside_the_declared_schema(ordered: pathlib.Path) -> None:
     assert issues.check(ordered) == []
 
 
+@pytest.mark.parametrize(("key", "value"), [("needs", ["N-1"]), ("sources", ["gitlab:#7"])])
+def test_filing_a_field_the_order_does_not_list_writes_nothing(
+    ordered: pathlib.Path, key: str, value: list[str]
+) -> None:
+    """GitLab #131: the file was written, and then the folder's own check rejected it."""
+    with pytest.raises(issues.IssueFormatError, match=f"field_order does not list {key}"):
+        issues.file_issue(
+            ordered, title="A", area="ci", body="b", extra={"type": "issue", key: tuple(value)}
+        )
+    assert list(ordered.glob("*.md")) == []
+
+
+def test_update_refuses_to_add_needs_the_order_does_not_list(ordered: pathlib.Path) -> None:
+    write(ordered, "03-08-2026-a.md", "title: A\ntype: issue\narea: ci\nstatus: open")
+    before = (ordered / "03-08-2026-a.md").read_text()
+    with pytest.raises(issues.IssueFormatError, match="field_order does not list needs"):
+        issues.update(ordered, "a", needs=("N-1",))
+    assert (ordered / "03-08-2026-a.md").read_text() == before
+
+
+def test_a_file_that_already_has_needs_can_still_be_updated(ordered: pathlib.Path) -> None:
+    write(ordered, "03-08-2026-a.md", "title: A\ntype: issue\narea: ci\nstatus: open\nneeds: N-1")
+    assert issues.update(ordered, "a", owner="qa").owner == "qa"
+
+
+def test_needs_listed_in_the_order_pass_the_check(tmp_path: pathlib.Path) -> None:
+    d = tmp_path / "docs" / "issues"
+    d.mkdir(parents=True)
+    (d / issues.CONFIG_NAME).write_text(
+        ORDERED.replace('"fixed_in", "owner"]', '"fixed_in", "owner", "needs"]')
+    )
+    issues.file_issue(d, title="A", area="ci", body="b", extra={"type": "issue"}, needs=("N-1",))
+    assert issues.check(d) == []
+
+
 def test_field_order_must_carry_the_core(tmp_path: pathlib.Path) -> None:
     d = tmp_path / "docs" / "issues"
     d.mkdir(parents=True)

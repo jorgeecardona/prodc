@@ -1203,6 +1203,22 @@ def resolve(folder: pathlib.Path, name: str) -> pathlib.Path:
     return matches[0]
 
 
+def _refuse_undeclared(config: Config, given: Mapping[str, tuple[str, ...]]) -> None:
+    """Refuse ``needs`` or ``sources`` that the folder's ``field_order`` does not list.
+
+    ``check`` rejects such a file, so nothing is written (GitLab #131).
+    """
+    if not config.field_order:
+        return
+    missing = [key for key, value in given.items() if value and key not in config.field_order]
+    if missing:
+        names = " and ".join(missing)
+        raise IssueFormatError(
+            f"{CONFIG_NAME}: field_order does not list {names}, so `prodc issue check` would "
+            f"reject the file. Add {names} to field_order, or write the issue without it"
+        )
+
+
 def file_issue(
     folder: pathlib.Path,
     *,
@@ -1245,6 +1261,7 @@ def file_issue(
     missing = [m for f in config.fields.values() for m in f.problems(issue.extra.get(f.name))]
     if missing:
         raise IssueFormatError("; ".join(missing))
+    _refuse_undeclared(config, {"needs": issue.needs, "sources": issue.sources})
     save(issue, config)
     _touch_index(folder, config)
     return path
@@ -1273,6 +1290,14 @@ def update(
         if key in extra:
             changes.setdefault(key, _as_list(extra.pop(key)))
     updated = dataclasses.replace(issue, extra=extra, **changes)
+    # Only what this call adds: a file that already carries the key can still be updated.
+    _refuse_undeclared(
+        config,
+        {
+            "needs": () if issue.needs else updated.needs,
+            "sources": () if issue.sources else updated.sources,
+        },
+    )
     save(updated, config)
     _touch_index(folder, config)
     return updated
