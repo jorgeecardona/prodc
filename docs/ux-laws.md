@@ -64,6 +64,12 @@ your repo.
 empty. The board reports the principle as STATED. Add an `accept`-declared proof to record
 a periodic review.
 
+## Cognitive load
+
+prodc does not measure it. `prodc paths` counts clicks, page changes and links out for a need's
+`path`, so two designs can be compared (see
+[commands](commands.md#count-clicks-to-get-past-a-block)).
+
 ## Text templates
 
 The `text_template` for each entry is a starting point. Replace every `{slot}` placeholder

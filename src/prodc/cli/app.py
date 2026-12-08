@@ -24,6 +24,7 @@ from .commands import (
     cmd_inbox,
     cmd_lint,
     cmd_outcome,
+    cmd_paths,
     cmd_plan,
     cmd_portfolio,
     cmd_recurrence,
@@ -705,6 +706,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="similarity to flag (0..1); overrides [lint].duplicate_threshold",
     )
     du.set_defaults(func=cmd_dupes)
+
+    ph = sub.add_parser(
+        "paths",
+        parents=[config, json_out],
+        help="count each need's path over the view links; compare a design before building it",
+    )
+    ph.add_argument(
+        "--views",
+        default=None,
+        metavar="FILE",
+        help="a design: a views file that replaces the built one for the client it names",
+    )
+    ph.set_defaults(func=cmd_paths)
 
     vw = sub.add_parser(
         "views",

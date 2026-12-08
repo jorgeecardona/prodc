@@ -11,7 +11,7 @@ board and the HTML viewer share, so a need looks the same wherever it is rendere
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from typing import Literal
 
@@ -249,6 +249,12 @@ def path_summary(r: NeedResult) -> str | None:
         out += f", proof {path.proof} [{state}]"
     elif path.max_clicks is not None:
         out += ", no proof"
+    count = r.path_count
+    if count is not None:
+        clicks = "unreachable"
+        if count.clicks is not None:
+            clicks = f"{count.clicks} click(s), {count.page_changes} page change(s)"
+        out += f"; counted: {clicks}, {count.links_out} link(s) out"
     return out
 
 
@@ -263,6 +269,7 @@ def path_payload(r: NeedResult) -> dict[str, object] | None:
         "max_clicks": path.max_clicks,
         "proof": path.proof,
         "proof_state": r.path_state.value if r.path_state else None,
+        "count": None if r.path_count is None else asdict(r.path_count),
     }
 
 

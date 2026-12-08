@@ -17,6 +17,7 @@ Commands take `--config prodc.toml` (default) and `--json`, except: `report` and
 | `portfolio <path>…` | Many boards, one scoreboard (+ totals footer); a path is a prodc.toml or a dir to discover boards under (prunes VCS/vendor/hidden dirs, `--max-depth` default 4) | `prodc portfolio projects/` |
 | `dupes` | Deprecated, removed in 0.12 (`add` and `review` already check). Candidate duplicate need pairs by text similarity; `--threshold` overrides `[lint].duplicate_threshold` | `prodc dupes --threshold 0.7` |
 | `views` | Each client's views as a tree (children under their parent), with the needs that point at each view (a `views:` proof or a `path` start or outcome) and their state. Flags `unjustified` (no need points at the view or any child, and `needless_ok` is false), `untyped` (`kind` is null) and `orphan` (no inbound link). The `in/out` column counts links; `--json` lists them with their `why`. `--links` prints each view's outgoing links and reasons. `--graph mermaid` prints one Mermaid flowchart per client (`-o PATH` writes it to a file). The last lines give `unreachable from an entry view` (views no entry view leads to (an entry is a view a need's `path.start` names)). `--client web` shows one client; `--json` for tools that draw the graph. See `[proofs.views]` in config.md | `prodc views --client web` |
+| `paths` | Each need's `path` counted over the view links: clicks, page changes, links out of the start page. `--views FILE` compares a design before it is built (see [blocks](#count-clicks-to-get-past-a-block)). `--json` for tools. Exit 2 when no `views` adapter is configured or `FILE` does not load | `prodc paths --views design/web.json` |
 | `recurrence` | Baselines shared across clients; `--suggest` (deprecated, removed in 0.12) proposes unlinked cross-client needs that could share one (set `variant_of` or `not_variant_of`); `--suggest --apply --baseline-id ID --file F` creates a shared baseline for the top group and links its members (`--dry-run` to preview); `--threshold` overrides `[lint].duplicate_threshold` | `prodc recurrence --suggest --apply --baseline-id B-1 --file needs/base.yaml` |
 | `suggest [id]` | Candidate proof locators for HOLE needs, ranked by text similarity to adapter inventories; `--min-score --top --kind` (with `--kind` naming an `external` or `evalgate` proof, every recorded key is offered, ranked by score and not cut by `--min-score`; an evalgate suggestion is `metric>=current score`, so raise the threshold to the real bar); `--relink` works on BROKEN needs: it proposes a live inventory entry to replace each broken locator; `--apply` writes the best per need as a proof (with `--relink` it replaces the broken one; `--dry-run` to preview) | `prodc suggest H-1 --min-score 0.4 --apply` |
 | `report` | Render the board as a shareable document for a PM to read, share, or print. `--format md` (default) is a readable markdown document; `--format html` is a single self-contained, interactive, read-only viewer (filter by state/client, search, expand a need, regroup by client/goal/release/state, print to PDF) with no external assets. `--format csv` writes one row per need (id, client, who, state, must, importance, goal, release, warrant, source type, proof detail, text) for a spreadsheet; `--format jira` writes Jira wiki markup and `--format confluence` writes Confluence storage format, both ready to paste. `-o PATH` (or `--out PATH`) writes a file. `--client ID` and `--goal ID` scope the needs. The user signal column adds the source type read from the locator, for example `secondary (ticket)`. Identifiers with `-` or `_` are shown as titles. With `--format md` only: `--title TEXT` replaces the heading, `--hide-empty` drops the explainer and an empty Open questions section, `--only-open` prints just the Open questions brief | `prodc report --format html -o status.html` |
@@ -54,6 +55,52 @@ Commands take `--config prodc.toml` (default) and `--json`, except: `report` and
 | `--max-orphans N` | exit 1 above N proofs claimed by no need |
 
 Needs with `product: false` (deprecated) are listed out of scope and not counted.
+
+### Count clicks to get past a block
+
+A block is a need that starts with "If", with a `path` from where the user is stopped to where
+they can fix it:
+
+```yaml
+- id: US-260
+  text: If sevDesk is not connected, the owner can reach the connect page from the invoice list
+  path: {start: "web:/sales/invoices", outcome: "web:/settings/integrations/$kind", max_clicks: 1}
+```
+
+To compare a design before building it:
+
+1. Copy the client's views file.
+2. Add or remove `links` (and `views`) in the copy.
+3. Run:
+
+```bash
+prodc paths --views design/web.json
+```
+
+```text
+need    clicks         max  page changes  links out  path
+US-260  3 (over) -> 1  1    3 -> 1        14 -> 15   web:/sales/invoices -> web:/settings/integrations/$kind
+
+In the design, not built: 1
+  web: /sales/invoices -> /settings/integrations/$kind
+```
+
+`built -> design` shows where the two differ. "In the design, not built" is the list of links
+left to build.
+
+| Column | Counts |
+|---|---|
+| `clicks` | fewest links from start to outcome. `unreachable`: no route. `(over)`: more than `max_clicks` |
+| `page changes` | links on that route that go to another `page`. A dialog or tab on the same page is not one |
+| `links out` | distinct views linked from the start page. More links can lower clicks and add choices |
+
+Limits:
+
+- These are counts. They are not a measure of cognitive load, which is measured with users.
+- prodc counts the shortest route, not the route a user finds.
+- Links have no conditions. Only a test proof shows that the link appears when the block happens.
+- A fix on the same page that is not a view, or on another site, is not counted.
+- A block nobody wrote down as a need is not counted.
 
 ## Write
 

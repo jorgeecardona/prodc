@@ -196,7 +196,7 @@ that view. A route that only redirects is not a screen: leave it out of the view
 | `proofs` | locators (leaf needs only; a flow uses `seam`) |
 | `children` | flow edges: a bare need id, or `{id, step}` naming the step it plays (`[flows].steps`); makes this a flow that rolls them up |
 | `seam` | end-to-end locators for a flow's between-steps behaviour; flow is DELIVERED only when every child *and* the seam are green |
-| `path` | `{start, outcome, max_clicks, proof}`: where the role begins, what means done, the click budget, and the locator of the test that counts the clicks. `lint` warns on a budget with no proof or a proof that does not pass; `show` and `report` print it (#99) |
+| `path` | `{start, outcome, max_clicks, proof}`: where the role begins, what means done, the click budget, and the locator of the test that counts the clicks. `lint` warns on a budget with no proof or a proof that does not pass; `show` and `report` print it (#99). A block is an "If" need with a `path`; `prodc paths` counts it ([commands](commands.md#count-clicks-to-get-past-a-block)) |
 | `outcome` | `{landed, date, who, evidence}`: whether the delivery moved the goal. `landed: false` makes confidence weak and drops the need from its goal's count, not from coverage. Refused on a research need with `answer` (#97) |
 | `client` | this instance is for one client; absent = shared baseline |
 | `variant_of` | baseline id this specialises; variants cannot chain |

@@ -8,9 +8,9 @@ containment; ``links`` are navigation. The two relations are kept apart.
 
 from __future__ import annotations
 
+import heapq
 import json
 import re
-from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -61,8 +61,31 @@ class ViewInventory:
         return list(dict.fromkeys(v.client for v in self.views))
 
 
+@dataclass(frozen=True)
+class PathCount:
+    """What the view links say about getting from a start view to a goal view.
+
+    These are counts of the declared links. They are not a measure of cognitive load.
+    """
+
+    clicks: int | None  # fewest clicks; None = no route over the links
+    page_changes: int | None  # on that route; None = no route
+    links_out: int  # distinct views linked from the start's page
+
+
 class ViewInventoryError(ValueError):
     """A view inventory file is missing or does not follow the file contract."""
+
+
+def covers(inv: ViewInventory, payload: str) -> list[str]:
+    """The views (as ``client:id``) a payload claims: the exact id, else every pattern fit."""
+    client, _, raw_id = payload.partition(":")
+    vid = normalise_id(raw_id)
+    same = [v for v in inv.views if v.client == client]
+    exact = [v.key for v in same if v.id == vid]
+    if exact:
+        return exact
+    return sorted(v.key for v in same if matches(v.id, vid))
 
 
 def normalise_id(view_id: str) -> str:
@@ -248,26 +271,54 @@ def orphans(inv: ViewInventory, entries: set[str]) -> set[str]:
     return out
 
 
-def _distances(inv: ViewInventory, client: str, starts: set[str]) -> dict[str, int]:
-    """Clicks from the nearest start to every reachable view of the client (0-1 search)."""
+def _pages(inv: ViewInventory, client: str) -> dict[str, str]:
+    """Each view id to the id of the page it is on: itself, or the ancestor that contains it.
+
+    A ``page`` is its own page. A section, dialog or tab is on its parent's page (#109).
+    """
+    own = {v.id: v for v in inv.views if v.client == client}
+    out: dict[str, str] = {}
+    for vid in own:
+        cur, seen = vid, {vid}
+        while own[cur].kind != "page":
+            parent = own[cur].parent
+            if parent is None or parent not in own or parent in seen:
+                break
+            cur = parent
+            seen.add(cur)
+        out[vid] = cur
+    return out
+
+
+def _distances(inv: ViewInventory, client: str, starts: set[str]) -> dict[str, tuple[int, int]]:
+    """``(clicks, page changes)`` from the nearest start to every reachable view of the client.
+
+    The route with the fewest clicks wins; the fewest page changes breaks a tie.
+    """
     ids = {v.id for v in inv.views if v.client == client}
-    adj: dict[str, list[tuple[str, int]]] = {}
+    pages = _pages(inv, client)
+    adj: dict[str, list[tuple[str, int, int]]] = {}
     for lk in inv.links:
         if lk.client == client and lk.source in ids and lk.target in ids:
-            adj.setdefault(lk.source, []).append((lk.target, 1))
+            moved = int(pages[lk.source] != pages[lk.target])
+            adj.setdefault(lk.source, []).append((lk.target, 1, moved))
     for v in inv.views:
         # a page under a page is a separate screen: only its links get a user there (#109)
         if v.client == client and v.parent in ids and v.kind != "page":
-            adj.setdefault(v.id, []).append((v.parent, 0))
-            adj.setdefault(v.parent, []).append((v.id, 0))
-    dist = {s: 0 for s in starts if s in ids}
-    queue = deque(dist)
+            adj.setdefault(v.id, []).append((v.parent, 0, 0))
+            adj.setdefault(v.parent, []).append((v.id, 0, 0))
+    dist = {s: (0, 0) for s in starts if s in ids}
+    queue = [(0, 0, s) for s in dist]
+    heapq.heapify(queue)
     while queue:
-        cur = queue.popleft()
-        for nxt, cost in adj.get(cur, []):
-            if dist.get(nxt, 1 << 30) > dist[cur] + cost:
-                dist[nxt] = dist[cur] + cost
-                (queue.appendleft if cost == 0 else queue.append)(nxt)
+        n, moves, cur = heapq.heappop(queue)
+        if (n, moves) > dist[cur]:
+            continue
+        for nxt, cost, moved in adj.get(cur, []):
+            step = (n + cost, moves + moved)
+            if nxt not in dist or step < dist[nxt]:
+                dist[nxt] = step
+                heapq.heappush(queue, (*step, nxt))
     return dist
 
 
@@ -279,9 +330,49 @@ def clicks(inv: ViewInventory, client: str, starts: set[str], goals: set[str]) -
     used from it). A page under a page costs what its links cost (#109). Ids are same-client
     view ids.
     """
+    return count(inv, client, starts, goals).clicks
+
+
+def count(inv: ViewInventory, client: str, starts: set[str], goals: set[str]) -> PathCount:
+    """Count the route with the fewest clicks, and the links offered on the start's page.
+
+    Ids are same-client view ids. ``links_out`` counts each target once, over the start's page
+    and everything on it. A link that names a view outside the inventory is not counted.
+    """
     dist = _distances(inv, client, starts)
-    best = [dist[g] for g in goals if g in dist]
-    return min(best) if best else None
+    best = min((dist[g] for g in goals if g in dist), default=None)
+    pages = _pages(inv, client)
+    here = {pages[s] for s in starts if s in pages}
+    targets = {
+        lk.target
+        for lk in inv.links
+        if lk.client == client and pages.get(lk.source) in here and lk.target in pages
+    }
+    return PathCount(
+        clicks=None if best is None else best[0],
+        page_changes=None if best is None else best[1],
+        links_out=len(targets),
+    )
+
+
+def replace_clients(built: ViewInventory, design: ViewInventory) -> ViewInventory:
+    """The built inventory with every client the design names replaced by the design."""
+    named = set(design.clients())
+    return ViewInventory(
+        tuple(v for v in built.views if v.client not in named) + design.views,
+        tuple(lk for lk in built.links if lk.client not in named) + design.links,
+    )
+
+
+def links_missing(from_inv: ViewInventory, in_inv: ViewInventory) -> list[ViewLink]:
+    """The links of ``from_inv`` that ``in_inv`` does not have, each once."""
+    have = {(lk.client, lk.source, lk.target) for lk in in_inv.links}
+    out: dict[tuple[str, str, str], ViewLink] = {}
+    for lk in from_inv.links:
+        key = (lk.client, lk.source, lk.target)
+        if key not in have:
+            out.setdefault(key, lk)
+    return list(out.values())
 
 
 def unreachable(inv: ViewInventory, client: str, entries: set[str]) -> int | None:

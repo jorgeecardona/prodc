@@ -776,13 +776,7 @@ class ViewsAdapter:
 
     def covers(self, payload: str) -> list[str]:
         """The views (as ``client:id``) a payload claims: the exact id, else every pattern fit."""
-        client, _, raw_id = payload.partition(":")
-        vid = _views.normalise_id(raw_id)
-        same = [v for v in self.load().views if v.client == client]
-        exact = [v.key for v in same if v.id == vid]
-        if exact:
-            return exact
-        return sorted(v.key for v in same if _views.matches(v.id, vid))
+        return _views.covers(self.load(), payload)
 
     def resolve(self, payload: str) -> ProofResult:
         hits = self.covers(payload)

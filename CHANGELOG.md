@@ -4,6 +4,15 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.11.14] - 2026-12-08
+
+### Added
+
+- `prodc paths` lists, for each need with a `path`, the clicks, page changes and links out counted
+  over the view links. `--views FILE` compares a design's views file with the built one and lists
+  the links left to build.
+- `show` and `report` print the same counts on the `path` line.
+
 ## [0.11.13] - 2026-12-01
 
 ### Fixed

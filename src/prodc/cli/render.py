@@ -29,6 +29,8 @@ from ..status import (
     Contradiction,
     DecisionReadiness,
     Handoff,
+    PathReport,
+    PathRow,
     PrincipleReport,
     Recurrence,
     Summary,
@@ -38,6 +40,7 @@ from ..status import (
     rank,
     state_priority,
 )
+from ..views import PathCount
 from .common import PortfolioTotals, RepoRow, brief_open
 
 _LABEL = {
@@ -201,6 +204,64 @@ def render_orphans(orphan_map: dict[str, list[str]]) -> str:
         for sid in orphan_map[name]:
             out.append(f"     {name}:{sid}")
     return "\n".join(out)
+
+
+def _clicks_cell(row: PathRow, count: PathCount | None) -> str:
+    if count is None:
+        return "not counted"
+    if count.clicks is None:
+        return "unreachable"
+    over = row.path.max_clicks is not None and count.clicks > row.path.max_clicks
+    return f"{count.clicks} (over)" if over else str(count.clicks)
+
+
+def _page_changes_cell(row: PathRow, count: PathCount | None) -> str:
+    return "-" if count is None or count.page_changes is None else str(count.page_changes)
+
+
+def _links_out_cell(row: PathRow, count: PathCount | None) -> str:
+    return "-" if count is None else str(count.links_out)
+
+
+def render_paths(report: PathReport) -> str:
+    """The ``prodc paths`` table: ``built -> design`` where the two differ."""
+    if not report.rows:
+        return "No need on the board has a path."
+
+    def cell(row: PathRow, show: Callable[[PathRow, PathCount | None], str]) -> str:
+        built = show(row, row.built)
+        if not report.compared:
+            return built
+        design = show(row, row.design)
+        return built if built == design else f"{built} -> {design}"
+
+    table = [("need", "clicks", "max", "page changes", "links out", "path")]
+    table += [
+        (
+            r.need,
+            cell(r, _clicks_cell),
+            "-" if r.path.max_clicks is None else str(r.path.max_clicks),
+            cell(r, _page_changes_cell),
+            cell(r, _links_out_cell),
+            f"{r.path.start} -> {r.path.outcome}",
+        )
+        for r in report.rows
+    ]
+    widths = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
+    lines = [
+        "  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip() for row in table
+    ]
+    if any("not counted" in row[1] for row in table[1:]):
+        lines += ["", "not counted: an end is not a view, or its client has no links."]
+    for title, links in (
+        ("In the design, not built", report.not_built),
+        ("Built, not in the design", report.not_designed),
+        ("Design links to a view the design does not have", report.dangling),
+    ):
+        if links:
+            lines += ["", f"{title}: {len(links)}"]
+            lines += [f"  {lk.client}: {lk.source} -> {lk.target}" for lk in links]
+    return "\n".join(lines)
 
 
 def render_views(

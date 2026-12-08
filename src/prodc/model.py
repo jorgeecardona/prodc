@@ -17,6 +17,8 @@ from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
 
+from .views import PathCount
+
 
 class SourceKind(StrEnum):
     """How strongly a need is evidenced, strongest first: the academic primary/secondary split,
@@ -751,4 +753,5 @@ class NeedResult:
     confidence: Confidence | None = None  # only for a DELIVERED need (#97)
     confidence_detail: list[str] = field(default_factory=list[str])  # the rule that matched
     path_state: ProofState | None = None  # state of ``need.path.proof``; None when it has none
+    path_count: PathCount | None = None  # the view links' count of ``need.path``
     declared_only: bool = False  # true if every proof of a DELIVERED leaf is declared (#103)

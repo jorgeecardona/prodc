@@ -63,6 +63,7 @@ from ..status import (
     importance_revisit_due,
     now_ids,
     orphaned_decisions,
+    path_report,
     principle_report,
     proof_suggestions,
     recurrence,
@@ -73,10 +74,13 @@ from ..status import (
     summarize,
     unjustified_stories,
     view_entry_warnings,
+    view_inventory,
     view_link_errors,
     view_report,
     view_unreachable,
 )
+from ..views import ViewInventoryError
+from ..views import load_file as load_views_file
 from ..writer import (
     Edit,
     WriteError,
@@ -127,6 +131,7 @@ from .render import (
     render_inbox,
     render_orphans,
     render_out_of_scope,
+    render_paths,
     render_plan,
     render_portfolio,
     render_principles,
@@ -1548,6 +1553,36 @@ def cmd_agent(args: argparse.Namespace) -> int:
         print(f"wrote prodc agent playbook to {dest}")
         return 0
     print(text, end="")
+    return 0
+
+
+def cmd_paths(args: argparse.Namespace) -> int:
+    """Count every need's path over the view links, and compare a design's views file."""
+    loaded = load_or_report(args)
+    if loaded is None:
+        return 2
+    cfg, model = loaded
+    built = view_inventory(cfg.adapters)
+    if not built.views:
+        print("prodc: no views to count over: configure a 'views' adapter", file=sys.stderr)
+        return 2
+    design = None
+    if args.views:
+        try:
+            design = load_views_file(Path(args.views))
+        except ViewInventoryError as e:
+            print(f"prodc: {e}", file=sys.stderr)
+            return 2
+        unknown = [c for c in design.clients() if c not in built.clients()]
+        if unknown or not design.views:
+            print(
+                f"prodc: {args.views} must hold views of a configured client "
+                f"({', '.join(built.clients())})",
+                file=sys.stderr,
+            )
+            return 2
+    report = path_report(board_needs(list(model.needs), include_drafts=False), built, design)
+    print(json.dumps(asdict(report), indent=2) if args.json else render_paths(report))
     return 0
 
 

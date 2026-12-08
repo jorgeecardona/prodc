@@ -53,8 +53,9 @@ from .model import (
     Verdict,
     ears_warnings,
 )
-from .views import View, ViewInventory, ViewLink
-from .views import clicks as view_clicks
+from .views import PathCount, View, ViewInventory, ViewLink, links_missing, replace_clients
+from .views import count as view_count
+from .views import covers as view_covers
 from .views import dangling as dangling_links
 from .views import has_links as client_has_links
 from .views import orphans as orphan_views
@@ -252,22 +253,24 @@ def _path_warnings(need: Need, result: NeedResult, budget_measured: bool = False
     return []
 
 
-def _path_view_warnings(need: Need, adapters: dict[str, Adapter]) -> tuple[list[str], bool]:
-    """Check a path against the view inventory: ``(warnings, budget_measured)`` (#101, #105, #108).
+def _path_view_warnings(
+    need: Need, adapters: dict[str, Adapter]
+) -> tuple[list[str], PathCount | None]:
+    """Check a path against the view inventory: ``(warnings, count)`` (#101, #105, #108).
 
     A value is ``client:id`` or a bare id; a bare id means the only client when there is one.
     An outcome that is a proof locator of a configured adapter (a test id) is not a view and
     is not checked. A name can be both a proof adapter and a view client (``web``): the outcome
     is a view when a view fits it, and a test locator otherwise. Silent when no ``views`` adapter
-    is configured. ``budget_measured`` is True when the links gave ``max_clicks`` a real count.
+    is configured. ``count`` is None when the view links cannot say.
     """
     path = need.path
     views = [a for a in adapters.values() if isinstance(a, ViewsAdapter)]
     if path is None or not views:
-        return [], False
+        return [], None
     clients = _view_clients(views)
     out: list[str] = []
-    found: dict[str, set[str]] = {}
+    found: set[str] = set()
     for label, value in (("start", path.start), ("outcome", path.outcome)):
         prefix, sep, _ = value.partition(":")
         payload = _view_payload(value, clients)
@@ -285,12 +288,12 @@ def _path_view_warnings(need: Need, adapters: dict[str, Adapter]) -> tuple[list[
         if not keys:
             out.append(f"path {label} '{payload}' is not a view (#101)")
         else:
-            found[label] = keys
-    measured = False
+            found.add(label)
+    count = None
     if len(found) == 2:
-        link_warnings, measured = _path_link_warnings(path, found, _inventory(views))
-        out += link_warnings
-    return out, measured
+        count = count_path(path, view_inventory(adapters))
+        out += _path_link_warnings(path, count)
+    return out, count
 
 
 def _inventory(views: list[ViewsAdapter]) -> ViewInventory:
@@ -301,35 +304,102 @@ def _inventory(views: list[ViewsAdapter]) -> ViewInventory:
     )
 
 
-def _path_link_warnings(
-    path: NeedPath, found: dict[str, set[str]], inv: ViewInventory
-) -> tuple[list[str], bool]:
-    """Check a path over the view links: ``(warnings, route found)`` (#105, #108).
+def view_inventory(adapters: dict[str, Adapter]) -> ViewInventory:
+    """The views and links of the built pages: every configured ``views`` adapter, merged."""
+    return _inventory([a for a in adapters.values() if isinstance(a, ViewsAdapter)])
 
-    A route must exist and fit ``max_clicks``. Skipped when the two ends are on different clients,
-    or the client has no links at all.
+
+def count_path(path: NeedPath, inv: ViewInventory) -> PathCount | None:
+    """Count a path over the links of an inventory, or None when the links cannot say.
+
+    None when an end is not a view of the inventory (an outcome can be a test locator), the two
+    ends are on different clients, or the client has no links at all.
     """
-    start_clients = {k.partition(":")[0] for k in found["start"]}
-    out_clients = {k.partition(":")[0] for k in found["outcome"]}
-    if len(start_clients) != 1 or start_clients != out_clients:
-        return [], False
-    client = next(iter(start_clients))
+    clients = inv.clients()
+    ends: list[set[str]] = []
+    for value in (path.start, path.outcome):
+        payload = _view_payload(value, clients)
+        keys = view_covers(inv, payload) if payload is not None else []
+        if not keys:
+            return None
+        ends.append(set(keys))
+    found = {k.partition(":")[0] for keys in ends for k in keys}
+    if len(found) != 1:
+        return None
+    client = found.pop()
     if not client_has_links(inv, client):
-        return [], False
-    starts = {k.partition(":")[2] for k in found["start"]}
-    goals = {k.partition(":")[2] for k in found["outcome"]}
-    n = view_clicks(inv, client, starts, goals)
-    if n is None:
+        return None
+    starts, goals = ({k.partition(":")[2] for k in keys} for keys in ends)
+    return view_count(inv, client, starts, goals)
+
+
+def _path_link_warnings(path: NeedPath, count: PathCount | None) -> list[str]:
+    """A route must exist over the view links and fit ``max_clicks`` (#105, #108)."""
+    if count is None:
+        return []
+    if count.clicks is None:
         return [
             f"path outcome '{path.outcome}' cannot be reached from start '{path.start}' "
             "over the view links (#105)"
-        ], False
-    if path.max_clicks is not None and n > path.max_clicks:
+        ]
+    if path.max_clicks is not None and count.clicks > path.max_clicks:
         return [
-            f"path takes {n} click(s) over the view links, over the budget of "
+            f"path takes {count.clicks} click(s) over the view links, over the budget of "
             f"{path.max_clicks} (#108)"
-        ], True
-    return [], True
+        ]
+    return []
+
+
+@dataclass(frozen=True)
+class PathRow:
+    """One need's path, counted over the built pages and, when given, over a design."""
+
+    need: str
+    path: NeedPath
+    built: PathCount | None  # None = the view links cannot say
+    design: PathCount | None  # None also when no design was given
+
+
+@dataclass(frozen=True)
+class PathReport:
+    """Every path's counts, and where a design's links differ from the built pages."""
+
+    rows: tuple[PathRow, ...]
+    compared: bool  # a design was given
+    not_built: tuple[ViewLink, ...] = ()  # links in the design that the built pages lack
+    not_designed: tuple[ViewLink, ...] = ()  # built links that the design leaves out
+    dangling: tuple[ViewLink, ...] = ()  # design links that name a view the design lacks
+
+
+def path_report(
+    needs: list[Need], built: ViewInventory, design: ViewInventory | None = None
+) -> PathReport:
+    """Count every need's path over the built links, and over a design's links.
+
+    A design replaces the built views and links of each client it names; other clients stay.
+    """
+    designed = None if design is None else replace_clients(built, design)
+    rows = tuple(
+        PathRow(
+            need=n.id,
+            path=n.path,
+            built=count_path(n.path, built),
+            design=None if designed is None else count_path(n.path, designed),
+        )
+        for n in needs
+        if n.path is not None
+    )
+    if design is None:
+        return PathReport(rows, compared=False)
+    named = set(design.clients())
+    replaced = ViewInventory(links=tuple(lk for lk in built.links if lk.client in named))
+    return PathReport(
+        rows,
+        compared=True,
+        not_built=tuple(links_missing(design, built)),
+        not_designed=tuple(links_missing(replaced, design)),
+        dangling=tuple(dangling_links(design)),
+    )
 
 
 def view_link_errors(adapters: dict[str, Adapter]) -> list[str]:
@@ -423,7 +493,8 @@ class Resolver:
             result.confidence, result.confidence_detail = leaf_confidence(need, result)
         if need.path is not None and need.path.proof is not None:
             result.path_state = self._resolve_one(need.path.proof).state
-        view_warnings, budget_measured = _path_view_warnings(need, self._adapters)
+        view_warnings, result.path_count = _path_view_warnings(need, self._adapters)
+        budget_measured = result.path_count is not None and result.path_count.clicks is not None
         result.warnings = (
             _text_warnings(need)
             + _source_warnings(need, self._source_adapters)
