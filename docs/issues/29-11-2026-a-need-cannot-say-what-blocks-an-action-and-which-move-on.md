@@ -1,9 +1,10 @@
 ---
 title: A need cannot say what blocks an action and which move on a view solves it
-status: open
+status: done
 area: model
 owner: null
 filed: 2026-11-29
+fixed_in: 4a1dc3a
 scope: S
 verify: test
 source: Jorge, 2026-11-29, from the crm project
@@ -45,3 +46,14 @@ Open again when a second project asks for the same.
 
 - The model can name an action, its blocks and the moves of each block.
 - `prodc status` shows a block with no move or no passing proof.
+
+## Decision (2026-12-08)
+
+Built in 0.11.14, without a `blocks` field and without an `action` noun.
+
+- A block is an "If" need with a `path`.
+- `prodc paths` counts clicks, page changes and links out over the view links.
+- `prodc paths --views FILE` compares a design before it is built.
+
+The acceptance criteria below were not built. A fix on the same page that is not a view, or on
+another site, is not counted. Open a new issue if a client cannot write its blocks as needs.
