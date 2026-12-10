@@ -4,6 +4,10 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+### Changed
+
+- Python 3.14 and 3.15 are tested and supported.
+
 ## [0.11.14] - 2026-12-08
 
 ### Added
