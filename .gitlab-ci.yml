@@ -75,6 +75,9 @@ test-python:
       - UV_PYTHON: ["3.12", "3.13", "3.14", "3.15"]
   variables:
     UV_PYTHON_PREFERENCE: only-managed
+  before_script:
+    # The uv image has no git, and the issue tests run git.
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
   script:
     - uv run --frozen pytest -q
 
