@@ -885,7 +885,10 @@ def render_gate(report: GateReport) -> str:
     needs = f"{report.checked} need{'' if report.checked == 1 else 's'}"
     if report.passed:
         return f"gate {report.release.id}: passed ({needs})"
-    lines = [f"gate {report.release.id}: blocked ({needs} listed)"]
+    own = {b.need.id for b in report.blockers if b.release == report.release.id}
+    regressed = {b.need.id for b in report.blockers if b.release != report.release.id}
+    elsewhere = f", {len(regressed)} regressed in a shipped release" if regressed else ""
+    lines = [f"gate {report.release.id}: blocked: {len(own)} of {needs}{elsewhere}"]
     for b in report.blockers:
         reason = b.reason.value.replace("_", " ")
         where = f" (shipped in {b.release})" if b.release != report.release.id else ""

@@ -34,6 +34,9 @@ needs:
   - id: BARE-1
     text: tested, not reviewed
     proofs: ["test:t.py::test_ok"]
+  - id: BOTH-1
+    text: declared proof only, not reviewed
+    proofs: ["acc:signed"]
   - id: AI-1
     text: reviewed by an AI
     proofs: ["test:t.py::test_ok"]
@@ -123,6 +126,32 @@ def test_a_regressed_need_of_a_shipped_release_blocks(
     assert main(["gate", "R2", "--config", config]) == 1
     out = capsys.readouterr().out
     assert "regressed" in out and "(shipped in R1)" in out
+
+
+@pytest.mark.parametrize(
+    ("release", "args", "first_line"),
+    [
+        ("R2", (), "gate R2: blocked: 1 of 4 needs"),
+        # BOTH-1 has two strict reasons and is counted once
+        ("R2", ("--strict",), "gate R2: blocked: 3 of 4 needs"),
+        ("R3", (), "gate R3: blocked: 0 of 1 need, 1 regressed in a shipped release"),
+    ],
+)
+def test_the_first_line_counts_the_needs_that_block(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    release: str,
+    args: tuple[str, ...],
+    first_line: str,
+) -> None:
+    releases = (
+        _release("R2", "OK-1, BOTH-1, FAIL-1, GONE-1, AI-1")
+        if release == "R2"
+        else _release("R1", "FAIL-1", ", shipped: 2026-01-01") + _release("R3", "OK-1")
+    )
+    config = _board(tmp_path, releases)
+    assert main(["gate", release, *args, "--config", config]) == 1
+    assert capsys.readouterr().out.splitlines()[0] == first_line
 
 
 def test_an_unknown_release_is_a_usage_error(
