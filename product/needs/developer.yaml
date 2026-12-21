@@ -228,9 +228,10 @@ needs:
       locator: Claude Code session in cabildo, 2026-12-16
       observed_at: '2026-12-21'
       note: Relayed by the pm from a session log; not added as primary by an agent.
-    draft: true
+    draft: false
     draft_added: '2026-12-21'
     goal: G-2
+    stage: triaged
   - id: PD-22
     text: When a board tracks research questions, the developer can see which are answered,
       open or blocked, instead of a coverage percentage.
@@ -244,9 +245,10 @@ needs:
       quote: 'Research boards: portfolio and status count open questions as gaps (0% coverage)'
       locator: docs/issues/12-12-2026-research-board-status-answered-open-blocked.md
       observed_at: '2026-12-21'
-    draft: true
+    draft: false
     draft_added: '2026-12-21'
     goal: G-2
+    stage: triaged
 
 decisions:
   - id: DEC-1
