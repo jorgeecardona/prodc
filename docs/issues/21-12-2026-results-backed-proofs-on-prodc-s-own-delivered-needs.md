@@ -1,9 +1,10 @@
 ---
 title: Results-backed proofs on prodc's own delivered needs
-status: open
+status: done
 area: ci
 owner: null
 filed: 2026-12-21
+fixed_in: 12df905
 needs:
   - PD-1
   - PD-2
