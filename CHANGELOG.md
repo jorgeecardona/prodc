@@ -4,6 +4,11 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+### Added
+
+- Record an idea that has no need yet: `prodc add decision D-1 --draft` without `--needs`.
+  `status` lists it under `ideas`; `set D-1 needs+=N-1` and `set D-1 draft=false` promote it.
+
 ### Changed
 
 - Python 3.14 and 3.15 are tested and supported.

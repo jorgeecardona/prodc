@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 from typing import cast
 
-from ..board import annotate_need_warnings, gather
+from ..board import annotate_need_warnings, draft_age_warning, gather
 from ..callbacks import advance_ledger, fire, read_ledger, transitions, write_ledger
 from ..catalog import CATALOG
 from ..catalog import find as find_catalog_entry
@@ -93,6 +93,7 @@ from ..writer import (
     attest,
     capture_source,
     delete_need,
+    is_decision_id,
     link_variant_group,
     record_outcome,
     reinstate,
@@ -100,7 +101,7 @@ from ..writer import (
     reinstate_principle,
     relink_proof,
     revise_principle,
-    set_decision_awaits,
+    set_decision,
     set_field,
     set_importance,
     withdraw,
@@ -307,6 +308,11 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 "decision serves only withdrawn/non-product needs: re-tie it to a live need or withdraw it",
             )
         )
+    for d in decisions:
+        if d.draft and d.withdrawn is None:
+            aged = draft_age_warning(d.draft_added, cfg.draft_max_age_days)
+            if aged is not None:
+                warnings.append((d.id, aged))
     for d, pid in stale_decisions(decisions, list(model.principles)):
         warnings.append(
             (
@@ -702,9 +708,10 @@ def cmd_set(args: argparse.Namespace) -> int:
         # `set importance=…` goes through its own path so the value is checked against the
         # rubric and `importance_set_at` is stamped in the same edit (#59).
         key, sep, raw = args.assignment.partition("=")
-        if key.strip().rstrip("+-") == "awaits":
-            # A decision's research (#93): `set D-1 awaits+=Q-1@yes` / `awaits-=Q-1`.
-            edit = set_decision_awaits(
+        name = key.strip().rstrip("+-")
+        if name in ("awaits", "needs") or (name == "draft" and is_decision_id(cfg, args.need_id)):
+            # Decision keys: what it serves, its research (#93), and draft=false to promote.
+            edit = set_decision(
                 cfg,
                 args.need_id,
                 args.assignment,
@@ -863,9 +870,10 @@ def cmd_add(args: argparse.Namespace) -> int:
             print("prodc: add decision requires --text (the chosen solution)", file=sys.stderr)
             return 2
         needs = tuple(n.strip() for n in (args.needs or "").split(",") if n.strip())
-        if not needs:
+        if not needs and not args.draft:
             print(
-                "prodc: add decision requires --needs (the need(s) the solution serves)",
+                "prodc: add decision requires --needs (the need(s) the solution serves), "
+                "or --draft for an idea with no need yet",
                 file=sys.stderr,
             )
             return 2

@@ -47,8 +47,11 @@ Decide where a thing goes before you write it.
 |---|---|---|
 | something a person wants | a need, with a source | `When an invited user opens the invite link, they can set a password` |
 | a rule that decides between wants | a principle | `We do not build per-client forks` |
+| an idea with no need yet ("would be cool") | a draft decision: `prodc add decision <id> --draft --text "…" --file <f>` | `Voice notes on a need` |
 | engineering work or a bug | an issue: `prodc issue file` in `docs/issues/`, or your tracker | `the view generator drops links from shared components` |
 
+- An idea is listed by `prodc status` under `ideas`, and is not counted. When a need appears,
+  `prodc set <id> needs+=<need>`, then `prodc set <id> draft=false`. Do not invent a need for it.
 - prodc never calls a tracker. Engineering work and bugs are issues: in `docs/issues/` with
   `prodc issue file --need <id>`, or in your tracker.
 - `prodc issue list` shows each issue with the needs it serves and their state.

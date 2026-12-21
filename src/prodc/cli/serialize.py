@@ -53,6 +53,7 @@ def _decision_payload(d: Decision) -> dict[str, object]:
         "principles": list(d.principles),
         "decided_at": d.decided_at,
         "draft": d.draft,
+        "draft_added": d.draft_added,
         "awaits": list(d.awaits),
         "withdrawn": (
             {
@@ -167,7 +168,8 @@ def to_json(
             }
             for rep in (principles or [])
         ],
-        "decisions": [_decision_payload(d) for d in (decisions or [])],
+        "decisions": [_decision_payload(d) for d in (decisions or []) if not d.is_idea],
+        "ideas": [_decision_payload(d) for d in (decisions or []) if d.is_idea],
         "needs": [need_payload(r) for r in results],
     }
     return json.dumps(payload, indent=2)

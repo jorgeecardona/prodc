@@ -515,11 +515,13 @@ def render_decisions(
 
     Shows the decisions still in force (a superseded one is off the board, its record kept). A
     decision left serving only withdrawn/non-product needs is flagged orphaned (the 'how' without its
-    'what').
+    'what'). Drafts that serve no need are listed apart, as ideas.
     """
     orphans = {d.id for d in orphaned_decisions(decisions, needs)}
-    active = sorted((d for d in decisions if d.withdrawn is None), key=lambda x: x.id)
-    out = ["\ndecisions (the solution chosen for a need, how it gets built):"]
+    active = sorted(
+        (d for d in decisions if d.withdrawn is None and not d.is_idea), key=lambda x: x.id
+    )
+    out = ["\ndecisions (the solution chosen for a need, how it gets built):"] if active else []
     for d in active:
         tag = (" (proposed)" if d.draft else "") + _readiness_tag((readiness or {}).get(d.id))
         out.append(f"  {d.id:<6}{tag} {d.text}")
@@ -530,6 +532,10 @@ def render_decisions(
             out.append(f"        rests on: {', '.join(d.principles)}")
         if d.id in orphans:
             out.append("        ⚠ serves only withdrawn/non-product needs. Re-tie or withdraw")
+    ideas = sorted((d for d in decisions if d.is_idea), key=lambda x: x.id)
+    if ideas:
+        out.append("\nideas (no need yet):")
+        out += [f"  {d.id:<6} {d.text}" for d in ideas]
     return "\n".join(out)
 
 
@@ -551,7 +557,7 @@ def render_decision_show(
         settled = len(readiness.waits) - len(readiness.open_refs)
         lines.append(f"  awaits ({settled} of {len(readiness.waits)} settled):")
         lines += [f"    - {w.ref:<20} {w.state.value:<10} {w.detail}" for w in readiness.waits]
-    lines.append("  serves:")
+    lines.append("  serves:" if d.needs else "  serves: (no need yet)")
     for nid in d.needs:
         n = by_id.get(nid)
         lines.append(f"    - {nid}: {n.text}" if n else f"    - {nid}")

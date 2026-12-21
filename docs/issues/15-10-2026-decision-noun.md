@@ -25,6 +25,7 @@ Shape (`decisions:` top-level list, like `principles:`):
 - `id`, `text` (the chosen solution).
 - `needs: []` — **required, ≥1, validated at load** (hard error). A decision with no need it serves
   is engineering with no product reason — refused, not nagged. Unfakeable, unlike a soft lint.
+  Since PD-16 a `draft: true` decision may have `needs: []` (an idea with no need yet).
 - `alternatives: []` — the options rejected. Without them a decision is a memo, not a choice.
 - `consequences` (optional) — what it costs / rules out.
 - `principles: []` — the principle(s) it rests on (validated). Revising one after `decided_at`

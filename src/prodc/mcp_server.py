@@ -187,16 +187,23 @@ def build_server(root: Path) -> MCPServer:
     def add_decision(
         id: str,
         text: str,
-        needs: list[str],
         file: str,
+        needs: list[str] | None = None,
+        draft: bool = False,
         alternatives: list[str] | None = None,
         consequences: str | None = None,
         principles: list[str] | None = None,
         dry_run: bool = False,
         expect_sha: str | None = None,
     ) -> dict[str, Any]:
-        """Record how a need will be built, and the alternatives that were rejected."""
-        argv = ["add", "decision", id, "--text", text, "--file", file, "--needs", ",".join(needs)]
+        """Record how a need will be built, and the alternatives that were rejected.
+
+        ``needs`` may be left out only with ``draft``: an idea with no need yet.
+        """
+        argv = ["add", "decision", id, "--text", text, "--file", file]
+        if needs:
+            argv += ["--needs", ",".join(needs)]
+        _flag(argv, "draft", draft)
         for alt in alternatives or []:
             argv += ["--alternative", alt]
         _flag(argv, "consequences", consequences)
@@ -208,7 +215,10 @@ def build_server(root: Path) -> MCPServer:
     def set(
         id: str, assignment: str, dry_run: bool = False, expect_sha: str | None = None
     ) -> dict[str, Any]:
-        """Set one field on a need, as ``key=value`` (for example ``goal=G-1``)."""
+        """Set one field on a need, as ``key=value`` (for example ``goal=G-1``).
+
+        On a decision: ``needs+=ID``, ``needs-=ID``, ``awaits+=REF``, ``draft=false``.
+        """
         return call(_write_flags(["set", id, assignment], dry_run, expect_sha))
 
     @server.tool(annotations=_WRITE)

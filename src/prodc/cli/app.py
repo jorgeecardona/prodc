@@ -195,13 +195,13 @@ def build_parser() -> argparse.ArgumentParser:
     st2 = sub.add_parser(
         "set",
         parents=[config, json_out],
-        help="set or append one field on a need, or a decision's awaits (writes YAML)",
+        help="set or append one field on a need or a decision (writes YAML)",
     )
     st2.add_argument("need_id", help="the need (or decision) id to edit, e.g. N-1 or D-1")
     st2.add_argument(
         "assignment",
         help="key=value, or key+=value to append (proofs/children/…); on a decision, "
-        "awaits+=REF / awaits-=REF",
+        "needs+=ID, awaits+=REF, draft=false",
     )
     st2.add_argument(
         "--dry-run", action="store_true", help="validate and show the diff, don't write"
@@ -282,8 +282,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--needs",
         default=None,
         metavar="IDS",
-        help="decision only: comma-separated ids of the needs this decision serves (required; "
-        "validated at load)",
+        help="decision only: comma-separated ids of the needs this decision serves (required "
+        "except with --draft; validated at load)",
     )
     ad.add_argument(
         "--alternative",
@@ -340,7 +340,8 @@ def build_parser() -> argparse.ArgumentParser:
     ad.add_argument(
         "--draft",
         action="store_true",
-        help="stage as a draft: loads but stays off the counted board until promoted (#60)",
+        help="stage as a draft: loads but stays off the counted board until promoted (#60); "
+        "a draft decision needs no --needs (an idea)",
     )
     ad.add_argument(
         "--dry-run", action="store_true", help="validate and show the diff, don't write"

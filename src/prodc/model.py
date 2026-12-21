@@ -298,7 +298,7 @@ class Decision:
     the opportunity, and a decision is *the solution picked for it over the ones considered*. prodc
     pushes solutions out of :class:`Need` (the solution-verb lint), so this is their only honest
     home. ``text`` is the chosen solution; ``alternatives`` are what was rejected. Without them a
-    decision is a memo, not a choice. ``needs`` is required (a decision with no need it serves is
+    decision is a memo, not a choice. ``needs`` is required except on a draft (a committed decision with no need it serves is
     engineering with no product reason, which the loader refuses), and ``principles`` ties the
     choice to the vision it rests on, so revising a principle after ``decided_at`` flags the
     decision stale: the same ripple a withdrawal gets. Like a Principle it never enters coverage,
@@ -308,7 +308,7 @@ class Decision:
 
     id: str
     text: str  # the chosen solution
-    needs: tuple[str, ...]  # the needs this decision serves: required, validated at load
+    needs: tuple[str, ...]  # the needs served, validated at load; empty only on a draft
     alternatives: tuple[str, ...] = ()  # the options rejected: what makes it a choice, not a memo
     consequences: str | None = None  # what the choice costs / rules out
     principles: tuple[str, ...] = ()  # the principle(s) it rests on; revising one ripples to here
@@ -320,6 +320,12 @@ class Decision:
     # state comes from its own proofs, so readiness is derived, never hand-set. "Waits on" is not
     # "serves" (``needs``): the loader refuses an id in both.
     awaits: tuple[str, ...] = ()
+    draft_added: str | None = None  # ISO date it was staged, for the draft-age lint
+
+    @property
+    def is_idea(self) -> bool:
+        """A draft that serves no need yet: recorded so it is not lost, not committed."""
+        return self.draft and not self.needs and self.withdrawn is None
 
 
 class AttestationKind(StrEnum):

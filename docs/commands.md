@@ -108,7 +108,7 @@ Each rewrites one YAML file, re-loads the whole model as validation, reverts on 
 
 | Command | Does | Example |
 |---|---|---|
-| `set <id> key=value` | set one field; `key+=value` appends to a list, `key-=value` removes from it. On a decision, `awaits+=<need-id>[@yes]` makes it wait on research (BLOCKED until that need's proofs settle). `importance=<n\|label>` (deprecated, removed in 0.12) is checked against the `[importance]` rubric | `prodc set N-2 proofs+=test:tests/test_x.py::test_y` |
+| `set <id> key=value` | set one field; `key+=value` appends to a list, `key-=value` removes from it. On a decision, `needs+=<need-id>` adds a need it serves, `draft=false` promotes it, and `awaits+=<need-id>[@yes]` makes it wait on research (BLOCKED until that need's proofs settle). `importance=<n\|label>` (deprecated, removed in 0.12) is checked against the `[importance]` rubric | `prodc set N-2 proofs+=test:tests/test_x.py::test_y` |
 | `capture <id> --kind K` | append a source (`K` = `primary`\|`secondary`\|`assumption`; old `interview`/`artifact`/`proxy`/`internal` still accepted); `--who --date --quote --locator --anchor --note --observed-at` (observed-at defaults to today, for staleness) | `prodc capture N-3 --kind primary --who Ana --date 2026-10-05 --quote "…"` |
 | `accept <id> --who W --date D` | Deprecated, removed in 0.12 (use `set <id> proofs+=accept:who@date`). add an `accept:W@D` proof; `--revoke` removes it | `prodc accept N-2 --who jorge --date 2026-10-05` |
 | `attest <id> --by X --date D --verdict V --human\|--ai` | record a review that the proofs establish the need. `--verdict pass\|concerns\|fail` is required (only pass clears it; anything else warns). Say who reviewed with `--human` or `--ai`: one of the two is required. `--comment` keeps the feedback | `prodc attest N-1 --by claude-fable-5-1 --ai --date 2026-10-05 --verdict pass` |
@@ -122,7 +122,9 @@ Each rewrites one YAML file, re-loads the whole model as validation, reverts on 
 | `revise principle <id> [--text] [--date]` | re-state a principle; re-stamps `revised_at`, which flags decisions taken under the old version for re-review | `prodc revise principle P-1 --text "…"` |
 | `add decision <id> --text T --needs IDS --file F` | the solution chosen for a need (OST); `--alternative` (repeatable, the rejected options), `--consequences`, `--principles`, `--date` | `prodc add decision D-1 --text "store as FLAC" --needs N-1 --alternative WAV --file needs/decisions.yaml` |
 
-`set` fields: `text description who role claim goal variant_of client product draft` (deprecated: `must importance release`); lists: `proofs children contradicts tags`. On a decision, `set D-1 awaits+=Q-1@yes` adds research it waits on and `awaits-=Q-1@yes` drops it.
+`set` fields: `text description who role claim goal variant_of client product draft` (deprecated: `must importance release`); lists: `proofs children contradicts tags`. On a decision, `set D-1 awaits+=Q-1@yes` adds research it waits on and `awaits-=Q-1@yes` drops it; `set D-1 needs+=N-1` / `needs-=N-1` changes what it serves; `set D-1 draft=false` promotes a draft, and is refused while it serves no need.
+
+An idea with no need yet is a draft decision: `add decision D-1 --draft --text "…" --file F` (no `--needs`). `status` lists it under `ideas` (`--json`: `ideas`), it is not counted or reported, and `[lint].draft_max_age_days` warns when it gets old.
 
 ## Issues
 

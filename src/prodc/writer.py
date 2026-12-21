@@ -825,42 +825,68 @@ def reinstate_decision(
     )
 
 
-def set_decision_awaits(
+def is_decision_id(config: Config, item_id: str) -> bool:
+    """Whether ``item_id`` names a decision and no need. A need wins when both use the id."""
+    found = False
+    for path in config.prodc_files():
+        doc, _ = _read_doc(path)
+        for key in ("needs", "decisions"):
+            raw = doc.get(key)
+            if not isinstance(raw, list):
+                continue
+            if any(
+                isinstance(x, dict) and cast("dict[str, object]", x).get("id") == item_id
+                for x in cast("list[object]", raw)
+            ):
+                if key == "needs":
+                    return False
+                found = True
+    return found
+
+
+def set_decision(
     config: Config, decision_id: str, assignment: str, *, expect_sha: str | None, dry_run: bool
 ) -> Edit:
-    """``awaits+=REF`` adds the research a decision waits on; ``awaits-=REF`` drops it (#93).
+    """Edit a decision: ``needs+=ID`` / ``needs-=ID``, ``awaits+=REF`` / ``-=``, ``draft=false``.
 
-    ``REF`` is ``<need-id>`` or ``<need-id>@yes|no|inconclusive``; the reload gate checks it
-    names a known need, a valid direction, and not a need the decision already serves. Dropping
-    the last entry removes the key, so a decision that waits on nothing reads as before.
+    ``REF`` is ``<need-id>`` or ``<need-id>@yes|no|inconclusive`` (#93). The reload gate checks
+    every id, and refuses ``draft=false`` or removing the last need when that would leave a
+    committed decision with no need. Dropping the last ``awaits`` entry removes the key.
     """
-    for op in ("+=", "-="):
-        key, sep, raw = assignment.partition(op)
-        if sep:
-            break
-    else:
-        raise WriteError(f"expected awaits+=REF or awaits-=REF, got {assignment!r}")
-    if key.strip() != "awaits":
-        raise WriteError(f"a decision only supports awaits+= / awaits-= here, got {key.strip()!r}")
-    ref = raw.strip()
+    op = next((o for o in ("+=", "-=", "=") if o in assignment), None)
+    if op is None:
+        raise WriteError(f"expected key=value, got {assignment!r}")
+    key, _, raw = assignment.partition(op)
+    key, ref = key.strip(), raw.strip()
+    promote = key == "draft" and op == "=" and ref == "false"
+    if not promote and not (key in ("needs", "awaits") and op != "="):
+        raise WriteError(
+            "a decision only supports needs+= / needs-=, awaits+= / awaits-= and draft=false, "
+            f"got {assignment!r}"
+        )
+    verb = "await" if key == "awaits" else "serve"
 
     def _mutate(d: dict[str, object]) -> None:
-        current = d.get("awaits", [])
+        if promote:
+            if d.pop("draft", False) is not True:
+                raise WriteError(f"decision {decision_id!r} is not a draft")
+            return
+        current = d.get(key, [])
         if not isinstance(current, list):
-            raise WriteError(f"decision {decision_id!r}: 'awaits' is not a list")
+            raise WriteError(f"decision {decision_id!r}: {key!r} is not a list")
         items = [str(x) for x in cast("list[object]", current)]
         if op == "+=":
             if ref in items:
-                raise WriteError(f"decision {decision_id!r} already awaits {ref!r}")
+                raise WriteError(f"decision {decision_id!r} already {verb}s {ref!r}")
             items.append(ref)
         else:
             if ref not in items:
-                raise WriteError(f"decision {decision_id!r} does not await {ref!r}")
+                raise WriteError(f"decision {decision_id!r} does not {verb} {ref!r}")
             items.remove(ref)
-        if items:
-            d["awaits"] = items
+        if items or key == "needs":
+            d[key] = items
         else:
-            d.pop("awaits", None)
+            d.pop(key, None)
 
     return _edit_one_decision(
         config, decision_id, expect_sha=expect_sha, dry_run=dry_run, mutate=_mutate
@@ -1246,8 +1272,10 @@ def add_decision(
 ) -> Edit:
     """Declare a new Decision (the solution chosen for ``needs``) in ``file``'s ``decisions:`` list.
 
-    Mirrors :func:`add_principle` (comment-preserving append #85, reload-gated, duplicate id refused). ``needs``
-    is required. The loader rejects a decision that serves none, and the reload gate rejects an id
+    A draft may have empty ``needs`` (an idea) and is stamped with ``draft_added``.
+
+    Mirrors :func:`add_principle` (comment-preserving append #85, reload-gated, duplicate id refused). The
+    loader rejects a non-draft that serves no need, and the reload gate rejects an id
     that is not a known need. Empty optional lists are omitted so the written block stays clean.
     """
     target = config.root / file
@@ -1276,6 +1304,7 @@ def add_decision(
     entry["decided_at"] = decided_at
     if draft:
         entry["draft"] = True
+        entry["draft_added"] = datetime.date.today().isoformat()
     decisions.append(entry)
     new_text = _render_item_append(old_text, doc, "decisions", decision_id)
     return _validated(config, target, old_text, new_text, dry_run)

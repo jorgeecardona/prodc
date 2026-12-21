@@ -499,17 +499,21 @@ def _principle(raw: object, where: str) -> Principle:
 def _decision(raw: object, where: str) -> Decision:
     """Parse one ``decisions:`` entry: the solution chosen for a need, and what was rejected.
 
-    ``needs`` is required and must be non-empty: a decision with no need it serves is engineering
-    with no product reason, refused here rather than nagged at by a soft lint. ``withdrawn`` reuses
-    the Need withdrawal (a superseded decision keeps its record).
+    ``needs`` must be non-empty unless ``draft`` is true: a committed decision with no need it
+    serves is engineering with no product reason, refused here rather than nagged at by a soft
+    lint. A draft with no need is an idea. ``withdrawn`` reuses the Need withdrawal (a superseded
+    decision keeps its record).
     """
     tbl = _as_mapping(raw, where)
     needs = tuple(
         _as_str(n, f"{where}.needs[{i}]")
         for i, n in enumerate(_as_list(tbl.get("needs"), f"{where}.needs"))
     )
-    if not needs:
-        raise LoaderError(f"{where}: a decision must serve at least one need (needs: [...])")
+    draft = _as_bool(tbl["draft"], f"{where}.draft") if "draft" in tbl else False
+    if not needs and not draft:
+        raise LoaderError(
+            f"{where}: a decision must serve at least one need (needs: [...]) unless draft: true"
+        )
     return Decision(
         id=_as_str(tbl.get("id"), f"{where}.id"),
         text=_as_str(tbl.get("text"), f"{where}.text"),
@@ -524,7 +528,8 @@ def _decision(raw: object, where: str) -> Decision:
             for i, p in enumerate(_as_list(tbl.get("principles"), f"{where}.principles"))
         ),
         decided_at=_opt_str(tbl.get("decided_at"), f"{where}.decided_at"),
-        draft=_as_bool(tbl["draft"], f"{where}.draft") if "draft" in tbl else False,
+        draft=draft,
+        draft_added=_opt_str(tbl.get("draft_added"), f"{where}.draft_added"),
         withdrawn=_withdrawal(tbl.get("withdrawn"), f"{where}.withdrawn"),
         awaits=tuple(
             _as_str(a, f"{where}.awaits[{i}]")
@@ -584,7 +589,7 @@ _FILE_SHAPE = _shape(
         withdrawn=_WITHDRAWAL_SHAPE,
     ),
     decisions=_shape(
-        "id text needs alternatives consequences principles decided_at draft awaits",
+        "id text needs alternatives consequences principles decided_at draft draft_added awaits",
         withdrawn=_WITHDRAWAL_SHAPE,
     ),
     glossary=_shape("term text scope"),
@@ -986,7 +991,7 @@ def _check_decisions(
 ) -> None:
     """Every ``needs`` / ``principles`` id on a decision must name a known need / principle.
 
-    ``needs`` is already guaranteed non-empty by :func:`_decision`; here each id is checked to
+    ``needs`` is non-empty on every non-draft (:func:`_decision`); here each id is checked to
     exist, the same hard-error treatment the other cross-references get. A superseded decision's
     ``withdrawn.principle`` is checked too, so a stale citation cannot hide on a retired record.
     """

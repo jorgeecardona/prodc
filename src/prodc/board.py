@@ -89,31 +89,33 @@ def _importance_warnings(results: list[NeedResult], cfg: Config) -> None:
                 )
 
 
-def _draft_age_warnings(results: list[NeedResult], cfg: Config) -> None:
-    """Flag staged drafts older than `[lint].draft_max_age_days`, so a batch can't be forgotten (#60).
+def draft_age_warning(draft_added: str | None, max_days: int | None) -> str | None:
+    """The warning for one staged draft, need or decision, or None when it is within the limit.
 
-    Mirrors the importance-revisit check: a draft with no `draft_added` stamp is flagged undated
-    (it cannot be aged, so it is not silently exempt); a dated draft past the limit is flagged with
-    its age. Only runs when the knob is set.
+    A draft with no ``draft_added`` stamp is flagged undated (it cannot be aged, so it is not
+    silently exempt). None when ``[lint].draft_max_age_days`` is unset.
     """
-    if cfg.draft_max_age_days is None:
-        return
-    today = date.today()
+    if max_days is None:
+        return None
+    if draft_added is None:
+        return "draft with no staged date (`add --draft` stamps one) (#60)"
+    try:
+        days = (date.today() - date.fromisoformat(draft_added)).days
+    except ValueError:
+        return None
+    if days <= max_days:
+        return None
+    return f"draft staged {days}d ago (> {max_days}d). Promote or drop (#60)"
+
+
+def _draft_age_warnings(results: list[NeedResult], cfg: Config) -> None:
+    """Flag staged drafts older than `[lint].draft_max_age_days`, so a batch can't be forgotten (#60)."""
     for r in results:
         if not r.need.draft or r.need.is_withdrawn:
             continue
-        when = r.need.draft_added
-        if when is None:
-            r.warnings.append("draft with no staged date (`add --draft` stamps one) (#60)")
-            continue
-        try:
-            days = (today - date.fromisoformat(when)).days
-        except ValueError:
-            continue
-        if days > cfg.draft_max_age_days:
-            r.warnings.append(
-                f"draft staged {days}d ago (> {cfg.draft_max_age_days}d). Promote or drop (#60)"
-            )
+        warning = draft_age_warning(r.need.draft_added, cfg.draft_max_age_days)
+        if warning is not None:
+            r.warnings.append(warning)
 
 
 def _variant_warnings(results: list[NeedResult], needs: list[Need], threshold: float) -> None:

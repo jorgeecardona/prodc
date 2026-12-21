@@ -156,6 +156,11 @@ needs:
     draft: false
     draft_added: '2026-11-12'
     goal: G-1
+    proofs:
+    - test:tests/test_ideas.py::test_add_draft_without_needs
+    - test:tests/test_ideas.py::test_idea_is_promoted_once_it_serves_a_need
+    - test:tests/test_ideas.py::test_loader_refuses_committed_decision_with_no_need
+    - test:tests/test_ideas.py::test_status_lists_ideas_apart
   - id: PD-17
     text: When a need is about how the product looks (visual order, spacing, consistent
       elements, colour), the developer can see whether a judge other than the coding agent
