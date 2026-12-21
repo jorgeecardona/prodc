@@ -477,6 +477,7 @@ def _goal(raw: object, where: str) -> Goal:
 def _release(raw: object, where: str) -> Release:
     tbl = _as_mapping(raw, where)
     return Release(
+        shipped=_opt_str(tbl.get("shipped"), f"{where}.shipped"),
         id=_as_str(tbl.get("id"), f"{where}.id"),
         text=_as_str(tbl.get("text"), f"{where}.text"),
         needs=tuple(
@@ -630,7 +631,7 @@ _FILE_SHAPE = _shape(
         outcome=_shape("landed date who evidence"),
     ),
     goals=_shape("id text metric description target"),
-    releases=_shape("id text needs"),
+    releases=_shape("id text needs shipped"),
     roles=_shape("id text"),
     principles=_shape(
         "id text scope revised_at implemented_in proofs",

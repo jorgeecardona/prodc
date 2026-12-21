@@ -6,6 +6,9 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ### Added
 
+- `prodc gate <release>` exits 1 while a need of the release is not delivered. `--strict` also
+  fails declared-only and unreviewed needs. Mark a release `shipped:` to be told when one of its
+  needs regresses.
 - Record an idea that has no need yet: `prodc add decision D-1 --draft` without `--needs`.
   `status` lists it under `ideas`; `set D-1 needs+=N-1` and `set D-1 draft=false` promote it.
 - A need about how the product looks can be marked `visual: true`. It is not DELIVERED until a

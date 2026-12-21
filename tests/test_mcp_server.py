@@ -41,7 +41,7 @@ async def test_tools_are_the_agent_safe_set(board: Path) -> None:
     async with Client(build_server(board)) as c:
         names = {t.name for t in (await c.list_tools()).tools}
     assert names == {
-        "status", "show", "plan", "lint", "inbox", "brief", "suggest", "review",
+        "status", "show", "plan", "gate", "lint", "inbox", "brief", "suggest", "review",
         "dupes", "add_need", "add_decision", "set", "capture", "promote",
         "issue_board", "issue_next", "issue_list", "issue_show", "issue_check", "issue_file", "issue_update", "issue_close",
     }  # fmt: skip
@@ -102,6 +102,7 @@ def test_every_tool_argv_parses_with_the_real_parser() -> None:
     for argv in (
         ["status", "--client", "c", "--goal", "g", "--tag", "t", "--only-must", "--stale", "3"],
         ["plan", "--include-drafts", "--revisit", "30"],
+        ["gate", "R-1", "--strict"],
         ["lint", "--strict"],
         ["brief", "c"],
         ["issue", "file", "--title", "t", "--area", "a", "--body", "b", "--need", "N-1",

@@ -17,6 +17,7 @@ from ..inbox import InboxItem
 from ..model import Decision, Goal, Issue, NeedResult, NeedState, Release, Role
 from ..status import (
     DecisionReadiness,
+    GateReport,
     Handoff,
     PrincipleReport,
     Recurrence,
@@ -246,6 +247,28 @@ def brief_json(
             "confirm_still_wanted": [
                 {"id": r.need.id, "text": r.need.text, "evidence_age": age}
                 for r, age in sorted(stale or [], key=lambda t: (-t[1], t[0].need.id))
+            ],
+        },
+        indent=2,
+    )
+
+
+def gate_json(report: GateReport) -> str:
+    """The release gate as JSON: ``passed`` plus one row per blocking need and reason."""
+    return json.dumps(
+        {
+            "release": report.release.id,
+            "passed": report.passed,
+            "checked": report.checked,
+            "blockers": [
+                {
+                    "id": b.need.id,
+                    "text": b.need.text,
+                    "release": b.release,
+                    "state": b.state.value,
+                    "reason": b.reason.value,
+                }
+                for b in report.blockers
             ],
         },
         indent=2,

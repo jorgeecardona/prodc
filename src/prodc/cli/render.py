@@ -28,6 +28,7 @@ from ..model import (
 from ..status import (
     Contradiction,
     DecisionReadiness,
+    GateReport,
     Handoff,
     PathReport,
     PathRow,
@@ -813,3 +814,18 @@ def render_inbox(items: list[InboxItem]) -> str:
             lines.append(f"      - {o.label}: {o.command}")
         lines.append("")
     return "\n".join(lines).rstrip()
+
+
+def render_gate(report: GateReport) -> str:
+    """One verdict line, then one line per blocking need and reason."""
+    needs = f"{report.checked} need{'' if report.checked == 1 else 's'}"
+    if report.passed:
+        return f"gate {report.release.id}: passed ({needs})"
+    lines = [f"gate {report.release.id}: blocked ({needs} listed)"]
+    for b in report.blockers:
+        reason = b.reason.value.replace("_", " ")
+        where = f" (shipped in {b.release})" if b.release != report.release.id else ""
+        lines.append(
+            f"  {b.need.id:<12} {reason:<14} {b.state.value:<10} {b.need.text[:60]}{where}"
+        )
+    return "\n".join(lines)

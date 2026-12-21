@@ -21,6 +21,7 @@ from .commands import (
     cmd_capture,
     cmd_diff,
     cmd_dupes,
+    cmd_gate,
     cmd_inbox,
     cmd_lint,
     cmd_outcome,
@@ -192,6 +193,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="only needs whose importance is undated or set more than DAYS ago. A refresh pass (#59)",
     )
     pl.set_defaults(func=cmd_plan)
+
+    gt = sub.add_parser(
+        "gate",
+        parents=[config, json_out],
+        help="exit 1 while a need of a release is not delivered",
+    )
+    gt.add_argument("release", help="release id from releases:")
+    gt.add_argument(
+        "--strict",
+        action="store_true",
+        help="also fail a need on declared proofs only, or with no passing review",
+    )
+    gt.set_defaults(func=cmd_gate)
 
     st2 = sub.add_parser(
         "set",

@@ -121,6 +121,7 @@ Read first, then act, then check.
 | say why a source matters (not evidence) | add `--note "…"` to `capture`; never put your own words in `--quote` |
 | propose a proof for a HOLE | `prodc suggest <id> [--apply] [--dry-run]` |
 | decide against a need (won't-do) | `prodc withdraw <id> --reason "…" [--kind out_of_scope\|duplicate]` |
+| block a release | `prodc gate <release>` (`--strict` also needs tested and reviewed proofs) |
 | gate in CI | `prodc lint` (`--strict` also fails on warnings) |
 | file engineering work or a bug | `prodc issue file --title "…" --area <a> --body "…" --need <id>` |
 | close an issue | `prodc issue close <name> --fixed-in <sha>` (warns "closed but unproven" when its need is not DELIVERED) |

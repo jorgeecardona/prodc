@@ -10,6 +10,7 @@ import contextlib
 import sys
 from dataclasses import dataclass, replace
 from datetime import date
+from enum import StrEnum
 from itertools import pairwise
 
 from .adapters import (
@@ -509,9 +510,7 @@ class Resolver:
         return result
 
     def _compute(self, need: Need) -> NeedResult:
-        result = (
-            self._aggregate_children(need) if need.children else self._resolve_leaf(need)
-        )
+        result = self._aggregate_children(need) if need.children else self._resolve_leaf(need)
         gap = need.look_gap
         if gap is not None and result.state is NeedState.DELIVERED:
             result.state = NeedState.PENDING
@@ -1113,6 +1112,93 @@ def release_report(
         if res.need.release in by_release:
             by_release[res.need.release].append(res)
     return [(rel, summarize(by_release[rel.id])) for rel in releases]
+
+
+class GateReason(StrEnum):
+    """Why a need blocks :func:`release_gate`."""
+
+    NOT_DELIVERED = "not_delivered"
+    REGRESSED = "regressed"  # its release has shipped, and it is not DELIVERED now
+    DECLARED_ONLY = "declared_only"  # strict only
+    UNATTESTED = "unattested"  # strict only
+
+
+@dataclass(frozen=True)
+class GateBlocker:
+    """One need that blocks the gate. ``release`` is the release that lists it."""
+
+    need: Need
+    release: str
+    state: NeedState
+    reason: GateReason
+
+
+@dataclass(frozen=True)
+class GateReport:
+    """The result of :func:`release_gate`. The gate passes when ``blockers`` is empty."""
+
+    release: Release
+    checked: int  # needs the release lists, withdrawn ones left out
+    blockers: tuple[GateBlocker, ...]
+
+    @property
+    def passed(self) -> bool:
+        return not self.blockers
+
+
+def release_gate(
+    release: Release,
+    releases: list[Release],
+    results: list[NeedResult],
+    *,
+    strict: bool = False,
+    ai_counts: bool = False,
+) -> GateReport:
+    """Say whether ``release`` can ship (PD-21).
+
+    Every need it lists must be DELIVERED, whatever its stage; withdrawn needs are left out.
+    Needs of every release marked ``shipped`` must still be DELIVERED, else they are REGRESSED.
+    ``strict`` also blocks on the gated release's own needs that rest on declared proofs only, or
+    have no passing human review (``ai_counts``: an AI review is enough).
+    """
+    by_id = {r.need.id: r for r in results}
+    checked = 0
+    blockers: list[GateBlocker] = []
+    for rel in releases:
+        gated = rel.id == release.id
+        if not gated and rel.shipped is None:
+            continue
+        for need_id in rel.needs:
+            r = by_id[need_id]
+            if r.need.is_withdrawn:
+                continue
+            checked += gated
+            if r.state is not NeedState.DELIVERED:
+                reason = GateReason.REGRESSED if rel.shipped else GateReason.NOT_DELIVERED
+                blockers.append(GateBlocker(r.need, rel.id, r.state, reason))
+            elif gated and strict:
+                blockers += [
+                    GateBlocker(r.need, rel.id, r.state, reason)
+                    for reason in _strict_reasons(r, by_id, ai_counts)
+                ]
+    return GateReport(release, checked, tuple(blockers))
+
+
+def _strict_reasons(
+    result: NeedResult, by_id: dict[str, NeedResult], ai_counts: bool
+) -> list[GateReason]:
+    """The strict rules a DELIVERED need breaks; a flow breaks what any of its steps breaks."""
+    leaves = [result]
+    found: set[GateReason] = set()
+    while leaves:
+        r = leaves.pop()
+        leaves += [by_id[c.id] for c in r.need.children if c.id in by_id]
+        if r.declared_only:
+            found.add(GateReason.DECLARED_ONLY)
+        warnings = _warrant_warnings(r.need, r)
+        if any(not (ai_counts and is_ai_attested_warning(w)) for w in warnings):
+            found.add(GateReason.UNATTESTED)
+    return [reason for reason in GateReason if reason in found]
 
 
 def role_report(

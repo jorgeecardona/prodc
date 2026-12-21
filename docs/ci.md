@@ -47,6 +47,22 @@ on a BROKEN proof. A need with no evidence is a warning.
 `results` set, a pytest proof is DELIVERED only when its test passed in that report. Without
 `results`, DELIVERED means the test exists.
 
+## Block a release
+
+Run `prodc gate` in the job that ships. It exits 1 while the release cannot ship.
+
+```bash
+prodc gate R-1 --strict
+```
+
+After the release goes out, add `shipped:` to it. Later gates then fail if one of its needs
+regresses.
+
+```yaml
+releases:
+- {id: R-1, text: First release., needs: [N-1, N-2], shipped: 2026-12-21}
+```
+
 ## Options
 
 - `prodc lint --strict` also fails on any warning.

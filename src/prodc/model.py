@@ -225,6 +225,8 @@ class Release:
     id: str
     text: str  # a release has a name, like a Goal
     needs: tuple[str, ...] = ()  # need ids in the order to do them
+    # recorded by a person: after a regression it cannot be derived from the needs' states
+    shipped: str | None = None  # ISO date the release went out
 
 
 @dataclass(frozen=True)

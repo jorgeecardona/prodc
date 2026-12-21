@@ -128,6 +128,13 @@ def build_server(root: Path) -> MCPServer:
         return call(argv)
 
     @server.tool(annotations=_READ)
+    def gate(release: str, strict: bool = False) -> dict[str, Any]:
+        """Can this release ship? Exit code 1 means a need blocks it."""
+        argv = ["gate", release]
+        _flag(argv, "strict", strict)
+        return call(argv)
+
+    @server.tool(annotations=_READ)
     def lint(strict: bool = False) -> dict[str, Any]:
         """Check the board. Exit code 1 means errors were found."""
         argv = ["lint"]

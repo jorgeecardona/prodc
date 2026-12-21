@@ -67,6 +67,7 @@ from ..status import (
     principle_report,
     proof_suggestions,
     recurrence,
+    release_gate,
     release_warnings,
     relink_suggestions,
     resolve,
@@ -128,6 +129,7 @@ from .render import (
     render_contradictions,
     render_decision_show,
     render_decisions,
+    render_gate,
     render_goals,
     render_handoffs,
     render_inbox,
@@ -150,6 +152,7 @@ from .serialize import (
     brief_json,
     decision_show_json,
     dup_payload,
+    gate_json,
     inbox_json,
     plan_json,
     show_json,
@@ -700,6 +703,31 @@ def cmd_plan(args: argparse.Namespace) -> int:
     else:
         print(render_plan(results, recurrence_counts, revisit=revisit, now=now, current=current))
     return 0
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    """Exit 1 while the release cannot ship, 2 for an unknown release id (PD-21)."""
+    loaded = load_or_report(args)
+    if loaded is None:
+        return 2
+    cfg, model = loaded
+    releases = list(model.releases)
+    release = next((r for r in releases if r.id == args.release), None)
+    if release is None:
+        known = ", ".join(r.id for r in releases) or "none declared"
+        print(f"prodc: no release '{args.release}' (releases: {known})", file=sys.stderr)
+        return 2
+    # every need, drafts and triaged too: a listed need that is off the board still blocks
+    results = resolve(list(model.needs), cfg.adapters, cfg.source_adapters)
+    report = release_gate(
+        release,
+        releases,
+        results,
+        strict=args.strict,
+        ai_counts=cfg.ai_attestation == "counts",
+    )
+    print(gate_json(report) if args.json else render_gate(report))
+    return 0 if report.passed else 1
 
 
 def cmd_set(args: argparse.Namespace) -> int:
