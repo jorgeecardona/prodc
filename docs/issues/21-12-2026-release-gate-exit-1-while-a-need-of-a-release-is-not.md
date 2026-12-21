@@ -1,9 +1,10 @@
 ---
 title: "Release gate: exit 1 while a need of a release is not delivered"
-status: open
+status: done
 area: cli
 owner: null
 filed: 2026-12-21
+fixed_in: d23a3e8
 needs:
   - PD-21
 scope: M
