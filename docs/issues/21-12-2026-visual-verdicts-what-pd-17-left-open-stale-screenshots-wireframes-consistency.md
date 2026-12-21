@@ -1,0 +1,31 @@
+---
+title: "Visual verdicts: what PD-17 left open (stale screenshots, wireframes, consistency)"
+status: open
+area: model
+owner: null
+filed: 2026-12-21
+scope: "?"
+verify: inspect
+---
+
+## Need
+
+Left over from `21-10-2026-visual-design-judgement.md`. PD-17 shipped: `visual: true`, `verdicts`,
+`[visual].judges`, `prodc verdict`, and the `status` list. PD-17 does not require the items below,
+so they are not built. No need asks for them yet.
+
+## Open
+
+- Stale verdict: a screenshot that changed keeps its old `pass`. prodc does not hash or compare
+  `screenshot` or `version`.
+- A purely visual need with no test stays a HOLE: a verdict does not replace a proof. Decide if a
+  passing verdict alone may deliver it.
+- Wireframes: the verdict does not record which wireframe (path and version) the judge compared
+  against. A wireframe would hang on the decision that serves the need.
+- Wireframes as code (PlantUML Salt, WireDSL, wiremd, or a small prodc YAML): not decided.
+- "Consistent" for spacing, visual order and elements: against the product's design tokens or
+  components. Colour is covered by the `visual` catalog pack.
+- Judge: UIClip (Jorge, 14-11-2026). The consumer repo runs it; no repo does yet, and no
+  threshold from its score to `pass`/`fail` is chosen.
+
+The research and links are in the parent issue.

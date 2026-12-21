@@ -1,9 +1,10 @@
 ---
 title: "Visual needs need a designer's eye: a judge that is not Claude"
-status: open
+status: done
 area: model
 owner: null
 filed: 2026-10-21
+fixed_in: 109fc38
 needs:
   - PD-17
 scope: "?"
@@ -123,3 +124,8 @@ and `status` shows which visual needs lack one.
 prodc records the verdict (who judged, which screenshot, the score); it does not call the model.
 
 Decision (Jorge, 14-11-2026): the judge is UIClip. The consumer repo runs it on the screenshots (for example each Storybook story URL) and prodc records the score as the verdict; prodc does not run the model.
+
+## Shipped (21-12-2026)
+
+PD-17 is built: see [docs/visual.md](../visual.md#judge-how-a-need-looks). The open items moved to
+`21-12-2026-visual-verdicts-what-pd-17-left-open-stale-screenshots-wireframes-consistency.md`.
