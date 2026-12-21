@@ -1,9 +1,10 @@
 ---
 title: "Research boards: portfolio and status count open questions as gaps (0% coverage)"
-status: open
+status: done
 area: status
 owner: null
 filed: 2026-12-12
+fixed_in: 35ea26c
 needs:
   - PD-22
 scope: M
