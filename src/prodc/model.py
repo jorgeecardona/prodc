@@ -442,6 +442,24 @@ class NeedPath:
 
 
 @dataclass(frozen=True)
+class LookVerdict:
+    """What one judge said about one screenshot of a visual need (PD-17).
+
+    prodc records it and runs no judge. ``counts`` is set at load: only a judge listed in
+    ``[visual].judges`` counts, so the coding agent cannot approve its own work by writing a
+    verdict under another name without that name appearing in ``prodc.toml``.
+    """
+
+    judge: str
+    screenshot: str  # a file path or URL, such as a Storybook story
+    version: str  # which version of the screenshot was judged, such as a commit sha
+    verdict: Verdict
+    date: str
+    score: float | None = None  # the judge's own number, kept as given; never compared
+    counts: bool = False  # derived at load, never written to the file
+
+
+@dataclass(frozen=True)
 class Need:
     """What a named person wants, with its provenance and its proofs."""
 
@@ -485,6 +503,8 @@ class Need:
         str, ...
     ] = ()  # flat, many-to-many, stateless labels: a filter axis, not a group (#80)
     terms: tuple[str, ...] = ()  # glossary terms this need uses (#72); each must be defined
+    visual: bool = False  # about how the product looks: needs a judge's verdict (PD-17)
+    verdicts: tuple[LookVerdict, ...] = ()  # one per judge and screenshot
 
     @property
     def draft(self) -> bool:
@@ -504,6 +524,22 @@ class Need:
         grounded in the user or the world (Torres: an unvalidated desirability assumption).
         """
         return not any(s.kind in (SourceKind.PRIMARY, SourceKind.SECONDARY) for s in self.sources)
+
+    @property
+    def look_gap(self) -> str | None:
+        """Why a visual need's look is not approved, or None (approved, or not visual).
+
+        Approved means at least one verdict counts and every counting verdict is ``pass``.
+        """
+        if not self.visual:
+            return None
+        counted = [v for v in self.verdicts if v.counts]
+        if not counted:
+            return "no verdict from a judge listed in [visual].judges"
+        bad = [v for v in counted if v.verdict is not Verdict.PASS]
+        if bad:
+            return "; ".join(f"{v.judge}: {v.verdict.value} on {v.screenshot}" for v in bad)
+        return None
 
     @property
     def only_assumption(self) -> bool:

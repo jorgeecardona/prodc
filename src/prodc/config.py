@@ -275,6 +275,7 @@ _TABLE_KEYS: dict[str, frozenset[str]] = {
     "callbacks": frozenset({"state_file", "hooks"}),
     "principles": frozenset({"scopes", "packs"}),
     "flows": frozenset({"steps"}),
+    "visual": frozenset({"judges"}),
 }
 _TOP_KEYS = frozenset(_TABLE_KEYS) | {"proofs", "sources"}
 
@@ -384,6 +385,7 @@ class Config:
     principle_scopes: tuple[str, ...] = ("product",)  # [principles].scopes: allowed scopes (#88)
     principle_packs: tuple[str, ...] = ()  # [principles].packs: catalog packs to lint against
     missing_catalog_principles: str = "warn"  # [lint].missing_catalog_principles: warn|error|off
+    visual_judges: tuple[str, ...] = ()  # [visual].judges: whose look verdicts count (PD-17)
     flow_steps: tuple[str, ...] = ()  # [flows].steps: ordered step vocab; () = undeclared (#90)
     notices: tuple[str, ...] = ()  # unknown prodc.toml keys: printed on reads, fail lint
     # Settings 0.11 still reads and 0.12 removes: printed once per run, a lint warning, never fatal.
@@ -576,6 +578,9 @@ class Config:
         if missing_catalog_level not in ("warn", "error", "off"):
             raise ConfigError('[lint].missing_catalog_principles must be "warn", "error", or "off"')
 
+        visual_tbl = _as_dict(raw.get("visual", {}), "[visual]")
+        judges = _as_str_list(visual_tbl.get("judges", []), "[visual].judges")
+
         flows_tbl = _as_dict(raw.get("flows", {}), "[flows]")
         if "steps" in flows_tbl:
             steps = _as_str_list(flows_tbl["steps"], "[flows].steps")
@@ -608,6 +613,7 @@ class Config:
             principle_scopes=principle_scopes,
             principle_packs=principle_packs,
             missing_catalog_principles=missing_catalog_level,
+            visual_judges=tuple(judges),
             flow_steps=flow_steps,
             notices=_unknown_toml_keys(raw) + _unknown_packs(principle_packs),
             deprecations=_deprecated_toml(raw),

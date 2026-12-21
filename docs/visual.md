@@ -73,6 +73,40 @@ safe colours, and banning one default only moves them to the next one. So
 
 Lint warns about unfilled slots until step 3 is done.
 
+## Judge how a need looks
+
+Mark a need `visual` when a test cannot say if it looks right: visual order, spacing, consistent
+elements, colour. It is not DELIVERED until a judge other than the coding agent passes the look.
+prodc records the verdict. It runs no judge: your repo runs it.
+
+1. List who may judge, in `prodc.toml`:
+
+   ```toml
+   [visual]
+   judges = ["uiclip"]
+   ```
+
+2. Mark the need:
+
+   ```bash
+   prodc set N-1 visual=true
+   ```
+
+3. Run your judge on a screenshot, then record what it said:
+
+   ```bash
+   prodc verdict N-1 --judge uiclip --screenshot stories/login.png --version 3f2a1c \
+     --verdict pass --score 0.71 --date 2026-12-21
+   ```
+
+The need is DELIVERED when its proofs pass, at least one verdict is from a listed judge, and every
+such verdict is `pass`. A judge keeps one verdict per screenshot: a new one replaces it. A verdict
+by an unlisted judge is ignored. prodc does not compare `--score` with a threshold, and it does
+not notice that a screenshot changed: judge it again after a change to the look.
+
+`status` lists the visual needs without an approving verdict. prodc cannot check who typed a
+verdict, so do not let the coding agent run `prodc verdict` or edit `[visual].judges`.
+
 ## Upgrading
 
 A new entry in a pack you declared shows up in `prodc lint` after an upgrade. With

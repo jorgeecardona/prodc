@@ -371,6 +371,16 @@ def render_views_mermaid(rows: list[ViewRow]) -> str:
     return "\n\n".join(out)
 
 
+def render_look_gaps(results: list[NeedResult]) -> str:
+    """The visual needs whose look no listed judge approved, or "" when there is none (PD-17)."""
+    gaps = [(r.need, r.need.look_gap) for r in results if r.need.look_gap is not None]
+    if not gaps:
+        return ""
+    lines = [f"visual needs without an approving verdict: {len(gaps)} (not DELIVERED)"]
+    lines += [f"  {need.id:<12} {gap}" for need, gap in sorted(gaps, key=lambda g: g[0].id)]
+    return "\n".join(lines)
+
+
 def render_out_of_scope(results: list[NeedResult]) -> str:
     """Non-product needs (infra/NFR/internal): listed, not counted, never a HOLE (#48)."""
     out = [f"\nout of scope (not product, excluded from coverage): {len(results)}"]
@@ -636,6 +646,15 @@ def render_show(
             lines.append(f"    ↳ {a.comment}")
     elif need.proofs and r.state is NeedState.DELIVERED:
         lines.append("  attested: (none; proof link not reviewed, #13)")
+    if need.visual:
+        lines.append(f"  visual: {need.look_gap or 'approved'}")
+        for v in need.verdicts:
+            score = "" if v.score is None else f" score {v.score}"
+            ignored = "" if v.counts else " (judge not in [visual].judges, ignored)"
+            lines.append(
+                f"    - {v.judge}: {v.verdict.value}{score}  {v.screenshot} @ {v.version} "
+                f"({v.date}){ignored}"
+            )
     if need.sources:
         lines.append("  sources:")
         for s in need.sources:

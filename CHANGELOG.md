@@ -8,6 +8,9 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 - Record an idea that has no need yet: `prodc add decision D-1 --draft` without `--needs`.
   `status` lists it under `ideas`; `set D-1 needs+=N-1` and `set D-1 draft=false` promote it.
+- A need about how the product looks can be marked `visual: true`. It is not DELIVERED until a
+  judge listed in `[visual].judges` recorded a `pass` with `prodc verdict`. `status` lists the
+  visual needs that lack one.
 
 ### Changed
 

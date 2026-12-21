@@ -29,6 +29,7 @@ from .model import (
     Child,
     Decision,
     Goal,
+    LookVerdict,
     Model,
     Need,
     NeedPath,
@@ -165,6 +166,44 @@ def _attestation(raw: object, where: str) -> Attestation | None:
         verdict=verdict,
         comment=_opt_str(tbl.get("comment"), f"{where}.comment"),
     )
+
+
+def _verdict(raw: object, where: str) -> LookVerdict:
+    tbl = _as_mapping(raw, where)
+    text: dict[str, str] = {}
+    for key in ("judge", "screenshot", "version", "verdict", "date"):
+        value = _opt_str(tbl.get(key), f"{where}.{key}")
+        if not value:
+            raise LoaderError(f"{where}: a verdict needs '{key}'")
+        text[key] = value
+    try:
+        verdict = Verdict(text["verdict"])
+    except ValueError:
+        verdicts = "|".join(v.value for v in Verdict)
+        raise LoaderError(
+            f"{where}.verdict: unknown verdict {text['verdict']!r} ({verdicts})"
+        ) from None
+    score = tbl.get("score")
+    if score is not None and (isinstance(score, bool) or not isinstance(score, (int, float))):
+        raise LoaderError(f"{where}.score: expected a number, got {score!r}")
+    return LookVerdict(
+        judge=text["judge"],
+        screenshot=text["screenshot"],
+        version=text["version"],
+        verdict=verdict,
+        date=text["date"],
+        score=None if score is None else float(score),
+    )
+
+
+def _count_verdicts(needs: list[Need], judges: tuple[str, ...]) -> list[Need]:
+    """Mark the verdicts whose judge is listed in ``[visual].judges`` (PD-17)."""
+    return [
+        replace(n, verdicts=tuple(replace(v, counts=v.judge in judges) for v in n.verdicts))
+        if n.verdicts
+        else n
+        for n in needs
+    ]
 
 
 def _stage(raw: object, draft: bool, where: str) -> Stage:
@@ -372,6 +411,13 @@ def _need(
         _as_str(t, f"{where}.terms[{i}]")
         for i, t in enumerate(_as_list(tbl.get("terms"), f"{where}.terms"))
     )
+    visual = _as_bool(tbl["visual"], f"{where}.visual") if "visual" in tbl else False
+    verdicts = tuple(
+        _verdict(v, f"{where}.verdicts[{i}]")
+        for i, v in enumerate(_as_list(tbl.get("verdicts"), f"{where}.verdicts"))
+    )
+    if verdicts and not visual:
+        raise LoaderError(f"{where} ({nid}): 'verdicts' is for a need with visual: true")
     if children and proofs:
         raise LoaderError(
             f"{where} ({nid}): a flow (need with children) proves its steps via the "
@@ -405,6 +451,8 @@ def _need(
         contradicts=contradicts,
         tags=tags,
         terms=terms,
+        visual=visual,
+        verdicts=verdicts,
         path=path,
         outcome=outcome,
         importance_set_at=importance_set_at,
@@ -572,7 +620,8 @@ _FILE_SHAPE = _shape(
     needs=_shape(
         "id text description must who role client variant_of importance importance_set_at claim "
         "goal release expects product draft stage draft_added answer proofs seam "
-        "not_duplicate_of not_variant_of contradicts tags terms",
+        "not_duplicate_of not_variant_of contradicts tags terms visual",
+        verdicts=_shape("judge screenshot version verdict date score"),
         sources=_SOURCE_SHAPE,
         children=_shape("id step"),
         attestation=_shape("who date kind verdict comment"),
@@ -809,6 +858,7 @@ def load(config: Config) -> Model:
         acc.glossary.extend(f.glossary)
         acc.notices.extend(f.notices)
         acc.deprecations.extend(f.deprecations)
+    acc.needs = _count_verdicts(acc.needs, config.visual_judges)
     _check_variants(acc.needs)
     _check_children(acc.needs)
     _check_contradicts(acc.needs)

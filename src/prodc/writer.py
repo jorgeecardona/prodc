@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime
 import difflib
 import hashlib
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -46,6 +47,7 @@ _SCALAR_FIELDS = frozenset(
         "product",
         "draft",
         "stage",
+        "visual",
     }
 )
 _LIST_FIELDS = frozenset({"proofs", "children", "contradicts", "tags", "terms"})
@@ -671,6 +673,61 @@ def attest(
         dry_run=dry_run,
         mutate=lambda need, _path: need.__setitem__("attestation", att),
     )
+
+
+def record_verdict(
+    config: Config,
+    need_id: str,
+    *,
+    judge: str,
+    screenshot: str,
+    version: str,
+    verdict: str,
+    score: float | None,
+    date: str,
+    expect_sha: str | None,
+    dry_run: bool,
+) -> Edit:
+    """Record what a judge said about one screenshot of a visual need (PD-17).
+
+    Replaces the verdict of the same judge on the same screenshot, so a re-judged screen keeps one.
+
+    Raises:
+        WriteError: the need is not ``visual: true``, or the judge is not in ``[visual].judges``.
+    """
+    if judge not in config.visual_judges:
+        listed = ", ".join(config.visual_judges) or "none"
+        raise WriteError(f"judge {judge!r} is not in [visual].judges (listed: {listed})")
+    if score is not None and not math.isfinite(score):
+        raise WriteError(f"score must be a finite number, not {score}")
+    entry: dict[str, object] = {
+        "judge": judge,
+        "screenshot": screenshot,
+        "version": version,
+        "verdict": verdict,
+        "date": date,
+    }
+    if score is not None:
+        entry["score"] = score
+
+    def _mutate(need: dict[str, object], path: Path) -> None:
+        if need.get("visual") is not True:
+            raise WriteError(f"{need_id} is not visual: run `prodc set {need_id} visual=true`")
+        current = need.get("verdicts", [])
+        if not isinstance(current, list):
+            raise WriteError(f"{path.name}: 'verdicts' is not a list")
+        kept: list[object] = [
+            v
+            for v in cast("list[object]", current)
+            if not (
+                isinstance(v, dict)
+                and cast("dict[str, object]", v).get("judge") == judge
+                and cast("dict[str, object]", v).get("screenshot") == screenshot
+            )
+        ]
+        need["verdicts"] = [*kept, entry]
+
+    return _edit_one_need(config, need_id, expect_sha=expect_sha, dry_run=dry_run, mutate=_mutate)
 
 
 def record_outcome(

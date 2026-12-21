@@ -180,6 +180,11 @@ needs:
     draft: false
     draft_added: '2026-11-12'
     goal: G-1
+    proofs:
+    - test:tests/test_visual_verdicts.py::test_visual_need_without_a_verdict_is_not_delivered
+    - test:tests/test_visual_verdicts.py::test_passing_verdict_delivers_and_records_what_was_judged
+    - test:tests/test_visual_verdicts.py::test_a_verdict_that_is_not_pass_does_not_deliver
+    - test:tests/test_visual_verdicts.py::test_a_hand_written_verdict_by_an_unlisted_judge_does_not_count
   - id: PD-19
     text: >
       When an agent picks the next piece of work, it can take an issue linked to the most

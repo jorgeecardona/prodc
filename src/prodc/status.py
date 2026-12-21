@@ -509,9 +509,15 @@ class Resolver:
         return result
 
     def _compute(self, need: Need) -> NeedResult:
-        if need.children:
-            return self._aggregate_children(need)
-        return self._resolve_leaf(need)
+        result = (
+            self._aggregate_children(need) if need.children else self._resolve_leaf(need)
+        )
+        gap = need.look_gap
+        if gap is not None and result.state is NeedState.DELIVERED:
+            result.state = NeedState.PENDING
+            result.declared_only = False
+            result.detail.append(f"visual → pending ({gap})")
+        return result
 
     def _resolve_one(self, locator: str) -> ProofResult:
         """Resolve one leaf proof locator, routing ``need:`` to the needref edge.

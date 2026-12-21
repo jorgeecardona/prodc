@@ -37,6 +37,7 @@ its own derived state.** Fail (a) and it is a field on a need; fail (b) and it i
 
 | Value object | On | Means |
 |---|---|---|
+| `verdicts` | need with `visual: true` | what a judge said about a screenshot: `judge`, `screenshot`, `version`, `verdict`, `date`, `score`. Only a judge in `[visual].judges` counts |
 | `attestation` | need | a review that the proofs establish the need; `verdict` pass/concerns/fail (only pass clears it) |
 | `withdrawn` | need, decision | a decision against it (won't-do / superseded); the record stays as its trace |
 | `children` edge | need | a flow step: `{id, step}`, or a bare id |
@@ -208,6 +209,7 @@ that view. A route that only redirects is not a screen: leave it out of the view
 | `stage` | The capture funnel: `captured` (a raw idea, hidden), `triaged` (reviewed, listed under `status`, not counted), `committed` (counted). No `stage` and no `draft` means `committed`, so an existing board does not change. `draft: true` next to `stage: triaged` or `committed` is an error |
 | `claim` | what delivering this would establish |
 | `attestation` | `who`, `date`, `kind` human/ai, `verdict`, `comment` |
+| `visual` | `true` = about how the product looks. Passing proofs are not enough: the need stays PENDING until the listed judges pass it ([visual](visual.md#judge-how-a-need-looks)). `verdicts` holds what they said |
 | `terms` | glossary terms this need uses (see Glossary). Each must be defined for the need's client |
 | `tags` | flat filter labels (`status --tag X`); `lint` flags singletons, near-duplicate spellings, and a tag that names a goal/role/release/client |
 | `goal` | Goal id; absent = flagged ungoaled |

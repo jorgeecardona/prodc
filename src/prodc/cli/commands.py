@@ -96,6 +96,7 @@ from ..writer import (
     is_decision_id,
     link_variant_group,
     record_outcome,
+    record_verdict,
     reinstate,
     reinstate_decision,
     reinstate_principle,
@@ -130,6 +131,7 @@ from .render import (
     render_goals,
     render_handoffs,
     render_inbox,
+    render_look_gaps,
     render_orphans,
     render_out_of_scope,
     render_paths,
@@ -548,6 +550,9 @@ def cmd_status(args: argparse.Namespace) -> int:
             print(render_columns(visible, args.columns))
             return exit_code(args, summary, sum(len(v) for v in orphan_map.values()))
         print(render(visible, wide=args.wide))
+        looks = render_look_gaps(results)
+        if looks:
+            print(looks)
         out_of_scope = [r for r in results if not r.need.product]
         if out_of_scope:
             print(render_out_of_scope(out_of_scope))
@@ -960,6 +965,32 @@ def cmd_attest(args: argparse.Namespace) -> int:
             kind=args.kind,
             verdict=args.verdict,
             comment=args.comment,
+            expect_sha=args.expect_sha,
+            dry_run=args.dry_run,
+        )
+    except (ConfigError, WriteError) as exc:
+        print(f"prodc: {exc}", file=sys.stderr)
+        return 2
+    return emit_edit(edit, args.dry_run, args.json)
+
+
+def cmd_verdict(args: argparse.Namespace) -> int:
+    """Record what a judge said about a screenshot of a visual need (PD-17)."""
+    cfg_path = Path(args.config)
+    if not cfg_path.exists():
+        print(f"prodc: no config at {cfg_path}", file=sys.stderr)
+        return 2
+    try:
+        cfg = Config.load(cfg_path)
+        edit = record_verdict(
+            cfg,
+            args.need_id,
+            judge=args.judge,
+            screenshot=args.screenshot,
+            version=args.version,
+            verdict=args.verdict,
+            score=args.score,
+            date=args.date,
             expect_sha=args.expect_sha,
             dry_run=args.dry_run,
         )

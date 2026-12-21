@@ -231,6 +231,16 @@ See [Storybook](storybook.md) for the how-to.
 |---|---|---|
 | `scopes` | the allowed principle scopes: a principle's `scope` (and `add principle --scope`) must be one of these, or the load fails; lets product, design, visual and engineering principles share one board | `["product"]` |
 
+## `[visual]`
+
+`judges` lists the names whose verdicts approve the look of a `visual: true` need. With none
+listed, no visual need is DELIVERED. See [visual](visual.md#judge-how-a-need-looks).
+
+```toml
+[visual]
+judges = ["uiclip"]
+```
+
 ## `[flows]`
 
 | Key | Means | Default |

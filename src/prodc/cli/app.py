@@ -37,6 +37,7 @@ from .commands import (
     cmd_status,
     cmd_suggest,
     cmd_sync,
+    cmd_verdict,
     cmd_views,
     cmd_withdraw,
 )
@@ -432,6 +433,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="refuse if the file's content hash differs (optimistic lock)",
     )
     at.set_defaults(func=cmd_attest)
+
+    vd = sub.add_parser(
+        "verdict",
+        parents=[config, json_out],
+        help="record what a judge said about a screenshot of a visual need (PD-17)",
+    )
+    vd.add_argument("need_id", help="a need with visual: true")
+    vd.add_argument("--judge", required=True, help="a name listed in [visual].judges")
+    vd.add_argument("--screenshot", required=True, help="what was judged: a file path or URL")
+    vd.add_argument("--version", required=True, help="which version of it, such as a commit sha")
+    vd.add_argument(
+        "--verdict",
+        choices=["pass", "concerns", "fail"],
+        required=True,
+        help="only pass approves the look",
+    )
+    vd.add_argument("--score", type=float, default=None, help="the judge's own number")
+    vd.add_argument("--date", required=True, help="when (ISO, e.g. 2026-10-05)")
+    vd.add_argument(
+        "--dry-run", action="store_true", help="validate and show the diff, don't write"
+    )
+    vd.add_argument(
+        "--expect-sha",
+        default=None,
+        metavar="SHA256",
+        help="refuse if the file's content hash differs (optimistic lock)",
+    )
+    vd.set_defaults(func=cmd_verdict)
 
     oc = sub.add_parser(
         "outcome",

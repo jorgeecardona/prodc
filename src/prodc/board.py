@@ -350,7 +350,17 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
                 for s in need.sources
             ],
         }
+    look: dict[str, object] = (
+        {
+            "visual": True,
+            "look_gap": need.look_gap,
+            "verdicts": [asdict(v) for v in need.verdicts],
+        }
+        if need.visual
+        else {}
+    )
     return {
+        **look,
         "id": need.id,
         "who": need.who,
         "role": need.role,

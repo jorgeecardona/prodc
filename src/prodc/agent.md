@@ -34,6 +34,9 @@ text tables.
 - **Every write shows a diff, and you can preview it.** Writers print the unified diff of what
   changed; pass `--dry-run` to validate and see the diff without writing. Prefer `--dry-run`
   first when you are unsure.
+- **Do not judge the look yourself.** A `visual: true` need waits for a verdict from a judge in
+  `[visual].judges`. Record only what that judge returned (`prodc verdict`). Never write your own
+  opinion under its name, and never add a judge to `prodc.toml`.
 - **Say who reviewed.** `prodc attest` needs `--human` or `--ai`. Record your own review with
   `--ai`. Never use `--human`: only a person records a human review.
 - **A need has no priority.** Every need is needed. To say what to do first, add its id to the
