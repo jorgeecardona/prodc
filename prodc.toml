@@ -7,3 +7,4 @@ issues = ["docs/issues/*.md"]
 [proofs.test]
 kind = "pytest"
 root = "."
+results = "reports/junit.xml" # written by `make test`

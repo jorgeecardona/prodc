@@ -62,6 +62,11 @@ ci:
       else
         moon run :ci -c 1
       fi
+  artifacts:
+    when: always
+    paths: [reports/junit.xml]
+    reports:
+      junit: reports/junit.xml
 
 # The suite on every supported Python. `ci` above runs lint, typecheck, docs and the release on
 # the pinned 3.12. No allow_failure and no retry: a red version stays red.

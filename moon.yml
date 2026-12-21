@@ -22,8 +22,17 @@ tasks:
     inputs: ['src/**/*.py', 'tests/**/*.py', 'examples/**/*.py', 'pyproject.toml']
 
   test:
-    command: 'uv run pytest -q'
+    # The junit report is what prodc.toml reads: a proof is DELIVERED only if its test passed.
+    command: 'uv run pytest -q --junitxml=reports/junit.xml'
     inputs: ['src/**/*.py', 'tests/**/*.py', 'pyproject.toml']
+    outputs: ['reports/junit.xml']
+
+  # This repo's own board, resolved against the report :test just wrote.
+  board:
+    script: 'uv run prodc lint && uv run prodc status'
+    deps: ['~:test']
+    options:
+      cache: false
 
   build:
     command: 'uv build --out-dir dist'
@@ -63,6 +72,7 @@ tasks:
       - '~:build'
       - '~:docs'
       - '~:issues'
+      - '~:board'
       - '~:version-guard'
 
   # Mint a PyPI OIDC token and upload dist/*. Invoked by release (or by hand).
