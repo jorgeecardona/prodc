@@ -9,9 +9,12 @@ goals:
     text: A project's needs and proofs stay correct without a person checking them by hand.
 
 releases:
+  - id: "0.12"
+    text: A release waits for its needs, and the deprecated surface is gone.
+    needs: [PD-21, PD-22, PD-16, PD-17]
   - id: R-1
     text: The agent picks work with direction.
-    needs: [PD-16, PD-17, PD-19]
+    needs: [PD-19]
   - id: R-2
     text: Evidence you can trust.
     needs: [PD-3, PD-7, PD-12, PD-15]

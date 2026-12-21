@@ -202,6 +202,41 @@ needs:
     proofs:
     - test:tests/test_plan_order.py::test_plan_follows_the_order_in_each_release
     - test:tests/test_plan_order.py::test_a_wrong_release_list_is_a_load_error
+  - id: PD-21
+    text: When the developer is about to ship a release, they can block it while a need
+      of that release is not delivered, including one that was delivered before and
+      regressed.
+    sources:
+    - kind: assumption
+      who: prodc-pm
+      date: '2026-12-21'
+    - kind: secondary
+      who: Jorge
+      date: '2026-12-16'
+      quote: some needs are like gates for the release, and then we need to ensure they
+        are still satsified, like no regressions
+      locator: Claude Code session in cabildo, 2026-12-16
+      observed_at: '2026-12-21'
+      note: Relayed by the pm from a session log; not added as primary by an agent.
+    draft: true
+    draft_added: '2026-12-21'
+    goal: G-2
+  - id: PD-22
+    text: When a board tracks research questions, the developer can see which are answered,
+      open or blocked, instead of a coverage percentage.
+    sources:
+    - kind: assumption
+      who: prodc-pm
+      date: '2026-12-21'
+    - kind: secondary
+      who: prodc docs/issues
+      date: '2026-12-12'
+      quote: 'Research boards: portfolio and status count open questions as gaps (0% coverage)'
+      locator: docs/issues/12-12-2026-research-board-status-answered-open-blocked.md
+      observed_at: '2026-12-21'
+    draft: true
+    draft_added: '2026-12-21'
+    goal: G-2
 
 decisions:
   - id: DEC-1
