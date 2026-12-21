@@ -26,7 +26,7 @@ from .config import Config
 
 if TYPE_CHECKING:
     from .model import Source
-from .loader import LoaderError, load, yaml_error_message
+from .loader import LoaderError, is_url, load, screenshot_digest, yaml_error_message
 
 # Fields an agent may `set` on a need. Unknown keys are silently ignored by the loader, so the
 # write path allowlists instead. A typo'd key is an error here, not junk written to disk.
@@ -703,8 +703,12 @@ def record_verdict(
 
     Replaces the verdict of the same judge on the same screenshot, so a re-judged screen keeps one.
 
+    A screenshot that is a file path (relative to the folder of ``prodc.toml``) is stored with its
+    sha256, so a later change to the file makes the verdict stale.
+
     Raises:
-        WriteError: the need is not ``visual: true``, or the judge is not in ``[visual].judges``.
+        WriteError: the need is not ``visual: true``, the judge is not in ``[visual].judges``, or
+            the screenshot is neither a URL nor a file.
     """
     if judge not in config.visual_judges:
         listed = ", ".join(config.visual_judges) or "none"
@@ -720,6 +724,11 @@ def record_verdict(
     }
     if score is not None:
         entry["score"] = score
+    if not is_url(screenshot):
+        digest = screenshot_digest(config.root, screenshot)
+        if digest is None:
+            raise WriteError(f"screenshot {screenshot!r} is not a file under {config.root}")
+        entry["sha256"] = digest
 
     def _mutate(need: dict[str, object], path: Path) -> None:
         if need.get("visual") is not True:

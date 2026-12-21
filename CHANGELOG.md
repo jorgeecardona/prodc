@@ -17,6 +17,8 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 - A need about how the product looks can be marked `visual: true`. It is not DELIVERED until a
   judge listed in `[visual].judges` recorded a `pass` with `prodc verdict`. `status` lists the
   visual needs that lack one.
+- A verdict on a screenshot file stops approving the need when the file changes or is missing.
+  `prodc verdict` refuses a path that is not a file.
 
 ### Changed
 

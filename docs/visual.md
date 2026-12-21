@@ -101,8 +101,18 @@ prodc records the verdict. It runs no judge: your repo runs it.
 
 The need is DELIVERED when its proofs pass, at least one verdict is from a listed judge, and every
 such verdict is `pass`. A judge keeps one verdict per screenshot: a new one replaces it. A verdict
-by an unlisted judge is ignored. prodc does not compare `--score` with a threshold, and it does
-not notice that a screenshot changed: judge it again after a change to the look.
+by an unlisted judge is ignored. prodc does not compare `--score` with a threshold.
+
+## When a screenshot changes
+
+A screenshot file is stored with its sha256. The old `pass` stops counting when the file changes or
+is missing: judge it again.
+
+- Give the file path from the folder that holds `prodc.toml`.
+- Commit the screenshots, or create them before `prodc status` runs in CI.
+- Delete the verdict from the YAML when its screenshot is removed or renamed.
+- A verdict on a file without `sha256` does not count: record it again.
+- A URL is not checked. prodc fetches nothing, so judge a URL again after a change to the look.
 
 `status` lists the visual needs without an approving verdict. prodc cannot check who typed a
 verdict, so do not let the coding agent run `prodc verdict` or edit `[visual].judges`.

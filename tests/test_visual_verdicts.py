@@ -32,6 +32,8 @@ def _project(tmp_path: Path, *, judges: str = '["uiclip"]', needs: str = _NEEDS)
     visual = f"\n[visual]\njudges = {judges}\n" if judges else ""
     (tmp_path / "prodc.toml").write_text(_TOML.format(visual=visual), encoding="utf-8")
     (tmp_path / "needs.yaml").write_text(needs, encoding="utf-8")
+    for name in ("home.png", "settings.png"):
+        (tmp_path / name).write_bytes(name.encode())
     return tmp_path / "prodc.toml"
 
 
@@ -146,3 +148,48 @@ def test_verdicts_on_a_need_that_is_not_visual_are_a_load_error(tmp_path: Path) 
     )
     with pytest.raises(LoaderError, match="visual: true"):
         load(Config.load(_project(tmp_path, needs=written)))
+
+
+def test_a_changed_screenshot_does_not_keep_its_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = _project(tmp_path)
+    assert _verdict(cfg) == 0
+    (tmp_path / "home.png").write_bytes(b"new look")
+    assert _need(cfg, capsys)["state"] == "pending"
+    main(["show", "A-1", "--config", str(cfg)])
+    assert "screenshot changed since it was judged" in capsys.readouterr().out
+    assert _verdict(cfg) == 0
+    assert _need(cfg, capsys)["state"] == "delivered"
+
+
+def test_a_removed_screenshot_does_not_keep_its_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = _project(tmp_path)
+    assert _verdict(cfg) == 0
+    (tmp_path / "home.png").unlink()
+    assert _need(cfg, capsys)["state"] == "pending"
+
+
+def test_a_file_verdict_without_a_digest_does_not_count(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    written = _NEEDS + (
+        "    verdicts:\n"
+        "      - {judge: uiclip, screenshot: home.png, version: abc, verdict: pass, date: x}\n"
+    )
+    assert _need(_project(tmp_path, needs=written), capsys)["state"] == "pending"
+
+
+def test_a_url_verdict_is_not_checked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cfg = _project(tmp_path)
+    assert _verdict(cfg, screenshot="http://localhost:6006/?path=/story/home") == 0
+    assert _need(cfg, capsys)["state"] == "delivered"
+
+
+def test_the_command_refuses_a_screenshot_that_is_not_a_file(tmp_path: Path) -> None:
+    cfg = _project(tmp_path)
+    before = (tmp_path / "needs.yaml").read_text()
+    assert _verdict(cfg, screenshot="typo.png") == 2
+    assert (tmp_path / "needs.yaml").read_text() == before

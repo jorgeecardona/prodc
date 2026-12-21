@@ -455,7 +455,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     vd.add_argument("need_id", help="a need with visual: true")
     vd.add_argument("--judge", required=True, help="a name listed in [visual].judges")
-    vd.add_argument("--screenshot", required=True, help="what was judged: a file path or URL")
+    vd.add_argument(
+        "--screenshot",
+        required=True,
+        help="what was judged: a URL, or a file path from the prodc.toml folder",
+    )
     vd.add_argument("--version", required=True, help="which version of it, such as a commit sha")
     vd.add_argument(
         "--verdict",

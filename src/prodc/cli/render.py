@@ -710,9 +710,10 @@ def render_show(
         for v in need.verdicts:
             score = "" if v.score is None else f" score {v.score}"
             ignored = "" if v.counts else " (judge not in [visual].judges, ignored)"
+            stale = f" (stale: {v.stale})" if v.stale else ""
             lines.append(
                 f"    - {v.judge}: {v.verdict.value}{score}  {v.screenshot} @ {v.version} "
-                f"({v.date}){ignored}"
+                f"({v.date}){stale}{ignored}"
             )
     if need.sources:
         lines.append("  sources:")

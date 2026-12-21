@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime
 import difflib
+import hashlib
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -194,13 +195,47 @@ def _verdict(raw: object, where: str) -> LookVerdict:
         verdict=verdict,
         date=text["date"],
         score=None if score is None else float(score),
+        sha256=_opt_str(tbl.get("sha256"), f"{where}.sha256"),
     )
 
 
-def _count_verdicts(needs: list[Need], judges: tuple[str, ...]) -> list[Need]:
-    """Mark the verdicts whose judge is listed in ``[visual].judges`` (PD-17)."""
+def is_url(screenshot: str) -> bool:
+    """True when a screenshot is a URL, which prodc records and never fetches."""
+    return "://" in screenshot
+
+
+def screenshot_digest(root: Path, screenshot: str) -> str | None:
+    """The sha256 of a screenshot file under ``root``, or None when there is no such file."""
+    path = root / screenshot
+    if not path.is_file():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _stale(verdict: LookVerdict, root: Path) -> str | None:
+    """Why a verdict on a file no longer holds, or None (it holds, or it is on a URL)."""
+    if is_url(verdict.screenshot):
+        return None
+    now = screenshot_digest(root, verdict.screenshot)
+    if now is None:
+        return "screenshot file is missing"
+    if verdict.sha256 is None:
+        return "no sha256 recorded, judge it again"
+    if now != verdict.sha256:
+        return "screenshot changed since it was judged"
+    return None
+
+
+def _check_verdicts(needs: list[Need], config: Config) -> list[Need]:
+    """Set which verdicts count and which are stale (PD-17)."""
     return [
-        replace(n, verdicts=tuple(replace(v, counts=v.judge in judges) for v in n.verdicts))
+        replace(
+            n,
+            verdicts=tuple(
+                replace(v, counts=v.judge in config.visual_judges, stale=_stale(v, config.root))
+                for v in n.verdicts
+            ),
+        )
         if n.verdicts
         else n
         for n in needs
@@ -627,7 +662,7 @@ _FILE_SHAPE = _shape(
         "id text description must who role client variant_of importance importance_set_at claim "
         "goal release expects product draft stage draft_added answer awaits proofs seam "
         "not_duplicate_of not_variant_of contradicts tags terms visual",
-        verdicts=_shape("judge screenshot version verdict date score"),
+        verdicts=_shape("judge screenshot version verdict date score sha256"),
         sources=_SOURCE_SHAPE,
         children=_shape("id step"),
         attestation=_shape("who date kind verdict comment"),
@@ -864,7 +899,7 @@ def load(config: Config) -> Model:
         acc.glossary.extend(f.glossary)
         acc.notices.extend(f.notices)
         acc.deprecations.extend(f.deprecations)
-    acc.needs = _count_verdicts(acc.needs, config.visual_judges)
+    acc.needs = _check_verdicts(acc.needs, config)
     _check_variants(acc.needs)
     _check_children(acc.needs)
     _check_awaits(acc.needs)

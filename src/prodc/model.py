@@ -471,7 +471,8 @@ class LookVerdict:
 
     prodc records it and runs no judge. ``counts`` is set at load: only a judge listed in
     ``[visual].judges`` counts, so the coding agent cannot approve its own work by writing a
-    verdict under another name without that name appearing in ``prodc.toml``.
+    verdict under another name without that name appearing in ``prodc.toml``. ``stale`` is set at
+    load too: a verdict on a screenshot file holds only while the file has the judged content.
     """
 
     judge: str
@@ -480,7 +481,9 @@ class LookVerdict:
     verdict: Verdict
     date: str
     score: float | None = None  # the judge's own number, kept as given; never compared
+    sha256: str | None = None  # digest of the screenshot file when judged; None for a URL
     counts: bool = False  # derived at load, never written to the file
+    stale: str | None = None  # derived at load: why the judged file is not the file of today
 
 
 @dataclass(frozen=True)
@@ -556,17 +559,20 @@ class Need:
     def look_gap(self) -> str | None:
         """Why a visual need's look is not approved, or None (approved, or not visual).
 
-        Approved means at least one verdict counts and every counting verdict is ``pass``.
+        Approved means at least one verdict counts and every counting verdict is ``pass`` and not
+        stale.
         """
         if not self.visual:
             return None
         counted = [v for v in self.verdicts if v.counts]
         if not counted:
             return "no verdict from a judge listed in [visual].judges"
-        bad = [v for v in counted if v.verdict is not Verdict.PASS]
-        if bad:
-            return "; ".join(f"{v.judge}: {v.verdict.value} on {v.screenshot}" for v in bad)
-        return None
+        gaps = [
+            f"{v.judge}: {v.stale or v.verdict.value} on {v.screenshot}"
+            for v in counted
+            if v.stale or v.verdict is not Verdict.PASS
+        ]
+        return "; ".join(gaps) or None
 
     @property
     def only_assumption(self) -> bool:
