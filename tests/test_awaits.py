@@ -248,12 +248,11 @@ def test_set_awaits_refuses_duplicate_and_missing(
     assert "does not await" in capsys.readouterr().err
 
 
-def test_set_awaits_on_a_need_id_says_no_decision(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_set_awaits_on_a_need_id_writes_the_need(tmp_path: Path) -> None:
     cfg = _cli_project(tmp_path, "[]", True)
-    assert _set(cfg, "US-1", "awaits+=Q-1") != 0
-    assert "no decision 'US-1'" in capsys.readouterr().err
+    assert _set(cfg, "US-1", "awaits+=Q-1") == 0
+    needs = {n.id: n for n in load(Config.load(cfg)).needs}
+    assert needs["US-1"].awaits == ("Q-1",)
 
 
 def test_withdraw_and_reinstate_decision_still_work(tmp_path: Path) -> None:

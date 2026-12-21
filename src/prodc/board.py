@@ -27,6 +27,7 @@ from .model import (
     Role,
     SourceKind,
     ears_shape,
+    is_research_board,
 )
 from .status import (
     Handoff,
@@ -395,6 +396,8 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
         "confidence_detail": list(r.confidence_detail),
         "expects": need.expects.value if need.expects else None,
         "answer": need.answer.value if need.answer else None,
+        "awaits": list(need.awaits),
+        "blocked_by": list(r.blocked_by),
         "withdrawn": (
             {
                 "reason": need.withdrawn.reason,
@@ -447,6 +450,7 @@ class ResolvedBoard:
     recurrence: list[Recurrence]
     orphans: dict[str, list[str]]
     principles: list[PrincipleReport]  # over the whole model: declined needs are off the board
+    research: bool  # read as questions, not coverage; decided on the whole model (PD-22)
 
 
 def gather(
@@ -486,4 +490,5 @@ def gather(
         recurrence=recurrence(use_needs),
         orphans=orphans(use_needs, cfg.adapters),
         principles=principle_report(list(model.needs), list(model.principles), cfg.adapters),
+        research=is_research_board(list(model.needs)),
     )

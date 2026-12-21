@@ -21,9 +21,11 @@ from ..model import (
     NeedResult,
     NeedState,
     PrincipleState,
+    QuestionState,
     Release,
     Role,
     ears_shape,
+    question_state,
 )
 from ..status import (
     Contradiction,
@@ -33,6 +35,7 @@ from ..status import (
     PathReport,
     PathRow,
     PrincipleReport,
+    QuestionCounts,
     Recurrence,
     Summary,
     ViewRow,
@@ -71,8 +74,55 @@ def _provenance_line(results: list[NeedResult]) -> str:
     return "provenance: " + "  ·  ".join(f"{counts[k]} {k}" for k in counts)
 
 
-def summary_line(s: Summary) -> str:
-    """The leading gap-count line: what needs attention, and overall coverage."""
+def questions_text(q: QuestionCounts) -> str:
+    """``3 answered (2 yes, 1 no) · 9 open · 0 blocked``: a research board's progress (PD-22).
+
+    Settled needs with no ``answer``, BROKEN and UNRESOLVED are added only when there are some.
+    """
+    directions = ", ".join(
+        f"{n} {name}"
+        for n, name in ((q.yes, "yes"), (q.no, "no"), (q.inconclusive, "inconclusive"))
+        if n
+    )
+    parts = [
+        f"{q.answered} answered" + (f" ({directions})" if directions else ""),
+        f"{q.open} open",
+        f"{q.blocked} blocked",
+    ]
+    parts += [
+        f"{n} {label}"
+        for n, label in (
+            (q.unrecorded, "settled with no answer"),
+            (q.broken, "BROKEN"),
+            (q.unresolved, "UNRESOLVED"),
+        )
+        if n
+    ]
+    return " · ".join(parts)
+
+
+def _progress(s: Summary, research: bool) -> str:
+    """A group's progress: coverage for a product board, question counts for a research board."""
+    if research:
+        return questions_text(s.questions)
+    return f"{s.delivered}/{s.total} ({round(s.coverage * 100)}%)"
+
+
+def _state_label(r: NeedResult, research: bool) -> str:
+    """The state word of a row. A research board reads yes/no/inconclusive, open or blocked."""
+    if not research:
+        return _LABEL[r.state]
+    q = question_state(r)
+    if q in (QuestionState.UNRECORDED, QuestionState.BROKEN, QuestionState.UNRESOLVED):
+        return _LABEL[r.state]
+    return q.value
+
+
+def summary_line(s: Summary, research: bool = False) -> str:
+    """The leading line: what needs attention, and coverage or the research question counts."""
+    if research:
+        opinion = f"    {s.opinion} opinion" if s.opinion else ""
+        return questions_text(s.questions) + opinion
     parts: list[str] = []
     if s.broken:
         parts.append(f"{s.broken} BROKEN")
@@ -85,7 +135,7 @@ def summary_line(s: Summary) -> str:
     if s.opinion:
         parts.append(f"{s.opinion} opinion")
     gaps = "  ·  ".join(parts) if parts else "no gaps"
-    return f"gaps: {gaps}    coverage {s.delivered}/{s.total} ({round(s.coverage * 100)}%)"
+    return f"gaps: {gaps}    coverage {_progress(s, research)}"
 
 
 def _clip(text: str, width: int) -> str:
@@ -99,12 +149,12 @@ def _clip(text: str, width: int) -> str:
     return cut.rstrip() + "…"
 
 
-def _grounds_cell(r: NeedResult) -> str:
+def _grounds_cell(r: NeedResult, research: bool = False) -> str:
     """The GROUNDS column as one aligned token: state, a `*` if declared, and n/n if proofs."""
     star = "*" if (r.declared and r.state is NeedState.DELIVERED) else ""
     nm = f" {r.delivered}/{r.total}" if r.total else ""
     conf = f" ({r.confidence.value})" if r.confidence else ""
-    return f"{_LABEL[r.state]}{star}{conf}{nm}"
+    return f"{_state_label(r, research)}{star}{conf}{nm}"
 
 
 def _marker(need: Need) -> str:
@@ -114,7 +164,7 @@ def _marker(need: Need) -> str:
     return "  "
 
 
-def render(results: list[NeedResult], wide: bool = False) -> str:
+def render(results: list[NeedResult], wide: bool = False, research: bool = False) -> str:
     if not results:
         return "  (no needs)"
     groups: dict[str, list[NeedResult]] = {}
@@ -124,7 +174,7 @@ def render(results: list[NeedResult], wide: bool = False) -> str:
     # Fit every column to its widest content across the WHOLE board, so columns line up
     # the same in every role block. The need column takes whatever width is left.
     id_w = max([len("id"), *(len(r.need.id) for r in results)])
-    grounds_w = max([len("grounds"), *(len(_grounds_cell(r)) for r in results)])
+    grounds_w = max([len("grounds"), *(len(_grounds_cell(r, research)) for r in results)])
     warrant_w = max([len("warrant"), *(len(warrant(r.need)) for r in results)])
     if wide:
         need_w = max([len("need"), *(len(r.need.text) for r in results)])
@@ -146,8 +196,8 @@ def render(results: list[NeedResult], wide: bool = False) -> str:
     ]
     for who in sorted(groups):
         rs = sorted(groups[who], key=state_priority)
-        counts = {s: sum(1 for r in rs if r.state is s) for s in NeedState}
-        head = "   ".join(f"{counts[s]} {_LABEL[s]}" for s in NeedState if counts[s])
+        labels = [_state_label(r, research) for r in sorted(rs, key=lambda r: r.state)]
+        head = "   ".join(f"{labels.count(x)} {x}" for x in dict.fromkeys(labels))
         out.append(f"\n{who}    {head}")
         out.append(f"    {_provenance_line(rs)}\n")
         for r in rs:
@@ -155,11 +205,13 @@ def render(results: list[NeedResult], wide: bool = False) -> str:
                 row(
                     _marker(r.need),
                     r.need.id,
-                    _grounds_cell(r),
+                    _grounds_cell(r, research),
                     _clip(r.need.text, need_w),
                     warrant(r.need),
                 )
             )
+            if research and r.blocked_by:
+                out.append(f"       ↳ waits on {', '.join(r.blocked_by)}")
             for w in r.warnings:
                 out.append(f"       ⚠ {w}")
     return "\n".join(out)
@@ -181,6 +233,7 @@ COLUMNS: dict[str, tuple[str, Callable[[NeedResult], str]]] = {
     "opinion": ("opinion", lambda r: "opinion" if r.need.is_opinion else ""),
     "goal": ("goal", lambda r: r.need.goal or ""),
     "release": ("release", lambda r: r.need.release or ""),
+    "answer": ("answer", lambda r: r.need.answer.value if r.need.answer else ""),
     "client": ("client", lambda r: r.need.client or ""),
 }
 
@@ -390,14 +443,16 @@ def render_out_of_scope(results: list[NeedResult]) -> str:
     return "\n".join(out)
 
 
-def render_goals(goal_cov: list[tuple[Goal, Summary]], ungoaled: list[NeedResult]) -> str:
+def render_goals(
+    goal_cov: list[tuple[Goal, Summary]], ungoaled: list[NeedResult], research: bool = False
+) -> str:
     """Per-goal coverage with a derived state and target, plus the needs that serve no objective (#27, #80)."""
     today = datetime.date.today().isoformat()
     out = ["\ngoals (objectives needs trace up to):"]
     for goal, gsum in goal_cov:
         state = group_state(gsum)
         metric = f"  [{goal.metric}]" if goal.metric else ""
-        pct = round(gsum.coverage * 100)
+        label = "" if research else f"{_LABEL[state]:<10} "
         overdue = (
             goal.target is not None and goal.target < today and state is not NeedState.DELIVERED
         )
@@ -405,8 +460,7 @@ def render_goals(goal_cov: list[tuple[Goal, Summary]], ungoaled: list[NeedResult
         if goal.target:
             target = f"  ⚠ overdue {goal.target}" if overdue else f"  target {goal.target}"
         out.append(
-            f"  {goal.id:<12} {_LABEL[state]:<10} {gsum.delivered}/{gsum.total} ({pct}%)"
-            f"{metric}{target}  {goal.text}"
+            f"  {goal.id:<12} {label}{_progress(gsum, research)}{metric}{target}  {goal.text}"
         )
     if ungoaled:
         ids = ", ".join(r.need.id for r in ungoaled)
@@ -414,23 +468,23 @@ def render_goals(goal_cov: list[tuple[Goal, Summary]], ungoaled: list[NeedResult
     return "\n".join(out)
 
 
-def render_releases(rel_cov: list[tuple[Release, Summary]]) -> str:
+def render_releases(rel_cov: list[tuple[Release, Summary]], research: bool = False) -> str:
     """Per-release coverage, in ship order (#30)."""
     out = ["\nreleases (ship order):"]
     for rel, rsum in rel_cov:
-        pct = round(rsum.coverage * 100)
         title = f"  {rel.text}" if rel.text else ""
-        out.append(f"  {rel.id:<12} {rsum.delivered}/{rsum.total} ({pct}%){title}")
+        out.append(f"  {rel.id:<12} {_progress(rsum, research)}{title}")
     return "\n".join(out)
 
 
-def render_roles(role_cov: list[tuple[Role, Summary]], unroled: list[NeedResult]) -> str:
+def render_roles(
+    role_cov: list[tuple[Role, Summary]], unroled: list[NeedResult], research: bool = False
+) -> str:
     """The roster: coverage per declared role, orphan roles (0 needs), and unroled needs (#52)."""
     out = ["\nroles (the roster: who plays which function):"]
     for role, rsum in role_cov:
         if rsum.total:
-            pct = round(rsum.coverage * 100)
-            out.append(f"  {role.id:<12} {rsum.delivered}/{rsum.total} ({pct}%)  {role.text}")
+            out.append(f"  {role.id:<12} {_progress(rsum, research)}  {role.text}")
         else:
             out.append(f"  {role.id:<12}   (orphan role: no need plays it yet)  {role.text}")
     if unroled:
@@ -612,6 +666,10 @@ def render_show(
     ]
     if need.answer:
         lines.append(f"  answer: {need.answer.value}")
+    if need.awaits:
+        lines.append(f"  awaits: {', '.join(need.awaits)}")
+    if r.blocked_by:
+        lines.append(f"  blocked by: {', '.join(r.blocked_by)}")
     if need.withdrawn:
         w = need.withdrawn
         of = f" of {w.of}" if w.of else ""
@@ -787,16 +845,22 @@ def render_portfolio(rows: list[RepoRow], totals: PortfolioTotals | None = None)
             continue
         p = row.provenance
         prov = f"{p['primary']}/{p['secondary']}/{p['assumption']}/{p['opinion']}"
+        if row.questions is not None:
+            out.append(f"  {row.repo:<18} {questions_text(row.questions)}   {prov}")
+            continue
         cov = f"{round(row.coverage * 100)}%"
         out.append(f"  {row.repo:<18} {cov:>4}  {row.hole:>9}  {row.broken:>6}   {prov}")
     if totals is not None:
-        cov = f"{round(totals.coverage * 100)}%"
-        label = f"TOTAL ({totals.boards} boards)"
         out.append(f"  {'─' * 48}")
-        out.append(
-            f"  {label:<18} {cov:>4}  {totals.hole:>9}  {totals.broken:>6}   "
-            f"{totals.delivered}/{totals.total} delivered"
-        )
+        if totals.questions is not None:
+            out.append(f"  {'TOTAL research':<18} {questions_text(totals.questions)}")
+        if any(r.error is None and r.questions is None for r in rows) or totals.questions is None:
+            cov = f"{round(totals.coverage * 100)}%"
+            label = f"TOTAL ({totals.boards} boards)"
+            out.append(
+                f"  {label:<18} {cov:>4}  {totals.hole:>9}  {totals.broken:>6}   "
+                f"{totals.delivered}/{totals.total} delivered"
+            )
     return "\n".join(out)
 
 

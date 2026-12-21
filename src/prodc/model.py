@@ -149,6 +149,28 @@ class Answer(StrEnum):
     INCONCLUSIVE = "inconclusive"  # settled that the evidence cannot decide it either way
 
 
+#: Prefix of an ``awaits`` entry that names a resource (a GPU run, an FPGA board), not a need.
+RESOURCE_PREFIX = "resource:"
+
+
+class QuestionState(StrEnum):
+    """Where one need of a research board stands (PD-22). Derived, never set.
+
+    ``yes``, ``no`` and ``inconclusive`` are settled with that ``answer``. ``unrecorded`` is
+    settled with no ``answer``. ``blocked`` is unsettled and waiting on a need or a resource.
+    ``open`` is unsettled with nothing to wait for.
+    """
+
+    YES = "yes"
+    NO = "no"
+    INCONCLUSIVE = "inconclusive"
+    UNRECORDED = "unrecorded"
+    OPEN = "open"
+    BLOCKED = "blocked"
+    BROKEN = "broken"
+    UNRESOLVED = "unresolved"
+
+
 @dataclass(frozen=True)
 class Source:
     """Where a need came from. Absence of any Source makes the need an opinion."""
@@ -494,6 +516,9 @@ class Need:
     answer: Answer | None = (
         None  # which way a settled need resolved (yes/no/inconclusive); None=open-ended
     )
+    # What this need waits for before it can be worked on (PD-22): ``<need-id>[@answer]`` or
+    # ``resource:<name>``. Not evidence: it never changes the need's state.
+    awaits: tuple[str, ...] = ()
     not_duplicate_of: tuple[str, ...] = ()  # ids this need is confirmed NOT a duplicate of (#55)
     not_variant_of: tuple[str, ...] = ()  # ids this need is confirmed NOT a shared variant of (#56)
     contradicts: tuple[
@@ -799,3 +824,29 @@ class NeedResult:
     path_state: ProofState | None = None  # state of ``need.path.proof``; None when it has none
     path_count: PathCount | None = None  # the view links' count of ``need.path``
     declared_only: bool = False  # true if every proof of a DELIVERED leaf is declared (#103)
+    # ``awaits`` entries and ``need:`` proofs not yet met; empty once the need is DELIVERED (PD-22)
+    blocked_by: list[str] = field(default_factory=list[str])
+
+
+def is_research_board(needs: list[Need]) -> bool:
+    """True when any need states a ``claim`` or records an ``answer`` (PD-22).
+
+    Such a board is read as questions answered, open and blocked, not as a coverage percentage.
+    """
+    return any(n.claim is not None or n.answer is not None for n in needs)
+
+
+def question_state(r: NeedResult) -> QuestionState:
+    """The research reading of a resolved need (PD-22).
+
+    An ``answer`` counts only on a DELIVERED need, so an unsettled question never reads as
+    answered.
+    """
+    if r.state is NeedState.BROKEN:
+        return QuestionState.BROKEN
+    if r.state is NeedState.UNRESOLVED:
+        return QuestionState.UNRESOLVED
+    if r.state is NeedState.DELIVERED:
+        answer = r.need.answer
+        return QuestionState(answer.value) if answer else QuestionState.UNRECORDED
+    return QuestionState.BLOCKED if r.blocked_by else QuestionState.OPEN

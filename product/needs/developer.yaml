@@ -252,6 +252,11 @@ needs:
     draft_added: '2026-12-21'
     goal: G-2
     stage: triaged
+    proofs:
+    - test:tests/test_research_status.py::test_portfolio_prints_answered_and_open_not_a_percentage
+    - test:tests/test_research_status.py::test_status_shows_answered_open_and_blocked_rows
+    - test:tests/test_research_status.py::test_inconclusive_and_unanswered_are_counted_apart
+    - test:tests/test_research_status.py::test_product_board_keeps_coverage_and_research_stays_out_of_the_total
 
 decisions:
   - id: DEC-1

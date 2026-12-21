@@ -19,7 +19,7 @@ from ..config import Config, ConfigError
 from ..deprecation import unique
 from ..loader import LoaderError, load
 from ..model import Model, NeedResult, NeedState, plan_order
-from ..status import Summary
+from ..status import QuestionCounts, Summary
 from ..writer import Edit
 
 
@@ -128,14 +128,16 @@ class RepoRow:
     coverage: float
     provenance: dict[str, int]
     error: str | None = None
+    questions: QuestionCounts | None = None  # set for a research board (PD-22)
 
 
 @dataclass(frozen=True)
 class PortfolioTotals:
     """The aggregate across every board in a portfolio: a footer, not a merged board.
 
-    Error rows are excluded (a board that would not load contributes no counts). ``coverage`` is
-    the pooled ``delivered / total``, which is not the mean of the per-board percentages.
+    Error rows are excluded (a board that would not load contributes no counts). ``delivered``,
+    ``total``, ``hole`` and ``coverage`` pool the product boards only: an open research question is
+    not a gap (PD-22). ``coverage`` is ``delivered / total``, not the mean of the percentages.
     """
 
     boards: int  # how many boards loaded cleanly and are summed here
@@ -144,20 +146,24 @@ class PortfolioTotals:
     hole: int
     broken: int
     coverage: float
+    questions: QuestionCounts | None = None  # pooled research boards; None when there are none
 
 
 def portfolio_totals(rows: list[RepoRow]) -> PortfolioTotals:
     """Sum the clean rows into a :class:`PortfolioTotals` footer."""
     ok = [r for r in rows if r.error is None]
-    delivered = sum(r.delivered for r in ok)
-    total = sum(r.total for r in ok)
+    product = [r for r in ok if r.questions is None]
+    research = [r.questions for r in ok if r.questions is not None]
+    delivered = sum(r.delivered for r in product)
+    total = sum(r.total for r in product)
     return PortfolioTotals(
         boards=len(ok),
         delivered=delivered,
         total=total,
-        hole=sum(r.hole for r in ok),
+        hole=sum(r.hole for r in product),
         broken=sum(r.broken for r in ok),
         coverage=round(delivered / total, 4) if total else 0.0,
+        questions=sum(research, QuestionCounts()) if research else None,
     )
 
 

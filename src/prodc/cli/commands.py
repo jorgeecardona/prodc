@@ -44,6 +44,7 @@ from ..model import (
     SourceKind,
     Stage,
     board_needs,
+    is_research_board,
 )
 from ..report import render_markdown
 from ..report_export import export_rows, render_confluence, render_csv, render_jira
@@ -532,12 +533,13 @@ def cmd_status(args: argparse.Namespace) -> int:
                 hos,
                 principles=board.principles,
                 decisions=list(model.decisions),
+                research=board.research,
             )
         )
     else:
         commit = git_rev(cfg.root)
         print(f"prodc status: {cfg.board_name}{f' @ {commit}' if commit else ''}")
-        print(summary_line(summary))
+        print(summary_line(summary, board.research))
         if draft_count and not args.include_drafts:
             print(f"drafts: {draft_count} staged (hidden; --include-drafts to show) (#60)")
         if triaged and not args.include_drafts:
@@ -552,7 +554,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         if args.columns:
             print(render_columns(visible, args.columns))
             return exit_code(args, summary, sum(len(v) for v in orphan_map.values()))
-        print(render(visible, wide=args.wide))
+        print(render(visible, wide=args.wide, research=board.research))
         looks = render_look_gaps(results)
         if looks:
             print(looks)
@@ -560,11 +562,11 @@ def cmd_status(args: argparse.Namespace) -> int:
         if out_of_scope:
             print(render_out_of_scope(out_of_scope))
         if model.goals:
-            print(render_goals(goal_cov, ungoaled))
+            print(render_goals(goal_cov, ungoaled, board.research))
         if model.releases:
-            print(render_releases(rel_cov))
+            print(render_releases(rel_cov, board.research))
         if model.roles:
-            print(render_roles(role_cov, unroled))
+            print(render_roles(role_cov, unroled, board.research))
         if hos:
             print(render_handoffs(hos))
         if recs:
@@ -742,7 +744,7 @@ def cmd_set(args: argparse.Namespace) -> int:
         # rubric and `importance_set_at` is stamped in the same edit (#59).
         key, sep, raw = args.assignment.partition("=")
         name = key.strip().rstrip("+-")
-        if name in ("awaits", "needs") or (name == "draft" and is_decision_id(cfg, args.need_id)):
+        if name == "needs" or (name in ("awaits", "draft") and is_decision_id(cfg, args.need_id)):
             # Decision keys: what it serves, its research (#93), and draft=false to promote.
             edit = set_decision(
                 cfg,
@@ -1385,7 +1387,8 @@ def _repo_row(config_path: str) -> RepoRow:
         cfg = Config.load(p)
         # Drafts (#60) and withdrawn needs (#74) are off the counted board, same as `status`/`plan`,
         # so a repo's portfolio line never inflates with staged ideas.
-        needs = board_needs(list(load(cfg).needs), include_drafts=False)
+        every = list(load(cfg).needs)
+        needs = board_needs(every, include_drafts=False)
     except (ConfigError, LoaderError, OSError) as exc:
         return RepoRow(name, 0, 0, 0, 0, 0.0, {}, error=str(exc))
     results = resolve(needs, cfg.adapters, cfg.source_adapters)
@@ -1398,6 +1401,7 @@ def _repo_row(config_path: str) -> RepoRow:
         broken=s.broken,
         coverage=round(s.coverage, 4),
         provenance=provenance_counts(results),
+        questions=s.questions if is_research_board(every) else None,
     )
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from datetime import date
 from enum import StrEnum
 from itertools import pairwise
@@ -33,6 +33,7 @@ from .adapters import (
 )
 from .dedup import similarity
 from .model import (
+    RESOURCE_PREFIX,
     SOLUTION_VERBS,
     Answer,
     AttestationKind,
@@ -47,12 +48,14 @@ from .model import (
     PrincipleState,
     ProofKind,
     ProofState,
+    QuestionState,
     Release,
     Role,
     SourceKind,
     Stage,
     Verdict,
     ears_warnings,
+    question_state,
 )
 from .views import PathCount, View, ViewInventory, ViewLink, links_missing, replace_clients
 from .views import count as view_count
@@ -506,8 +509,27 @@ class Resolver:
             + _outcome_warnings(need, result)
             + result.warnings
         )
+        if not need.children and result.state is not NeedState.DELIVERED:
+            result.blocked_by = self._unmet(need)
         self._cache[need_id] = result
         return result
+
+    def _unmet(self, need: Need) -> list[str]:
+        """The ``awaits`` entries and ``need:`` proofs of ``need`` that are not met yet (PD-22).
+
+        A resource stays unmet until the author removes the entry: prodc cannot sense it.
+        """
+        out = [
+            ref
+            for ref in need.awaits
+            if ref.startswith(RESOURCE_PREFIX)
+            or self.resolve_ref(ref).state is not ProofState.DELIVERED
+        ]
+        for locator in need.proofs:
+            name, _, payload = locator.partition(":")
+            if name == _NEEDREF and self.resolve_ref(payload).state is ProofState.PENDING:
+                out.append(locator)
+        return out
 
     def _compute(self, need: Need) -> NeedResult:
         result = self._aggregate_children(need) if need.children else self._resolve_leaf(need)
@@ -688,6 +710,30 @@ def _evidence_counts(needs: list[Need]) -> EvidenceCounts:
 
 
 @dataclass(frozen=True)
+class QuestionCounts:
+    """How many needs of a research board sit in each :class:`~prodc.model.QuestionState`."""
+
+    yes: int = 0
+    no: int = 0
+    inconclusive: int = 0
+    unrecorded: int = 0
+    open: int = 0
+    blocked: int = 0
+    broken: int = 0
+    unresolved: int = 0
+
+    @property
+    def answered(self) -> int:
+        """Settled with an ``answer``: yes, no or inconclusive."""
+        return self.yes + self.no + self.inconclusive
+
+    def __add__(self, other: QuestionCounts) -> QuestionCounts:
+        return QuestionCounts(
+            *(getattr(self, f.name) + getattr(other, f.name) for f in fields(self))
+        )
+
+
+@dataclass(frozen=True)
 class Summary:
     """The gap at a glance: how many needs sit in each state, and how many are opinions."""
 
@@ -699,6 +745,7 @@ class Summary:
     unresolved: int  # a proof whose source could not be read (e.g. sibling repo absent)
     opinion: int  # a need with no source of any kind
     evidence: EvidenceCounts = EvidenceCounts()  # leaf needs by strongest source kind (#120)
+    questions: QuestionCounts = QuestionCounts()  # leaf needs read as research questions (PD-22)
 
     @property
     def must_hole(self) -> int:
@@ -730,6 +777,7 @@ def summarize(results: list[NeedResult]) -> Summary:
     state is reported separately, never added on top of the children it aggregates.
     """
     leaves = [r for r in results if r.need.counts_toward_coverage]
+    states = [question_state(r) for r in leaves]
     by_state = {s: sum(1 for r in leaves if r.state is s) for s in NeedState}
     return Summary(
         total=len(leaves),
@@ -740,6 +788,7 @@ def summarize(results: list[NeedResult]) -> Summary:
         unresolved=by_state[NeedState.UNRESOLVED],
         opinion=sum(1 for r in leaves if r.need.is_opinion),
         evidence=_evidence_counts([r.need for r in leaves]),
+        questions=QuestionCounts(**{q.value: states.count(q) for q in QuestionState}),
     )
 
 

@@ -50,7 +50,7 @@ _SCALAR_FIELDS = frozenset(
         "visual",
     }
 )
-_LIST_FIELDS = frozenset({"proofs", "children", "contradicts", "tags", "terms"})
+_LIST_FIELDS = frozenset({"proofs", "children", "contradicts", "tags", "terms", "awaits"})
 
 _SOURCE_KINDS = ("primary", "secondary", "assumption")
 
@@ -466,6 +466,17 @@ def _child_item(raw: str) -> object:
 
 
 def _apply_assignment(need: dict[str, object], assignment: str, path: Path) -> None:
+    if assignment.partition("=")[0].strip() == "awaits-":
+        # A resource that arrived is removed by hand (PD-22); the last one takes the key with it.
+        ref = assignment.partition("=")[2].strip()
+        current = need.get("awaits", [])
+        if not isinstance(current, list) or ref not in current:
+            raise WriteError(f"{path.name}: the need does not await {ref!r}")
+        items = cast("list[object]", current)
+        items.remove(ref)
+        if not items:
+            need.pop("awaits")
+        return
     if "+=" in assignment:
         key, _, raw = assignment.partition("+=")
         key = key.strip()

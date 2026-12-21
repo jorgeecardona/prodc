@@ -23,6 +23,7 @@ from .config import Config
 from .deprecation import deprecation
 from .issues import read_issues
 from .model import (
+    RESOURCE_PREFIX,
     Answer,
     Attestation,
     AttestationKind,
@@ -460,6 +461,10 @@ def _need(
         draft_added=draft_added,
         withdrawn=withdrawn,
         answer=answer,
+        awaits=tuple(
+            _as_str(a, f"{where}.awaits[{i}]")
+            for i, a in enumerate(_as_list(tbl.get("awaits"), f"{where}.awaits"))
+        ),
     )
 
 
@@ -620,7 +625,7 @@ _FILE_SHAPE = _shape(
     "who client role",
     needs=_shape(
         "id text description must who role client variant_of importance importance_set_at claim "
-        "goal release expects product draft stage draft_added answer proofs seam "
+        "goal release expects product draft stage draft_added answer awaits proofs seam "
         "not_duplicate_of not_variant_of contradicts tags terms visual",
         verdicts=_shape("judge screenshot version verdict date score"),
         sources=_SOURCE_SHAPE,
@@ -862,6 +867,7 @@ def load(config: Config) -> Model:
     acc.needs = _count_verdicts(acc.needs, config.visual_judges)
     _check_variants(acc.needs)
     _check_children(acc.needs)
+    _check_awaits(acc.needs)
     _check_contradicts(acc.needs)
     _check_ref(acc.needs, "goal", lambda n: n.goal, {g.id for g in acc.goals})
     _check_ref(acc.needs, "release", lambda n: n.release, {r.id for r in acc.releases})
@@ -1072,6 +1078,30 @@ def _check_decisions(
             if nid in d.needs:
                 raise LoaderError(
                     f"decision {d.id!r}: {nid!r} is in both needs (serves) and awaits (waits on)"
+                )
+
+
+def _check_awaits(needs: list[Need]) -> None:
+    """Every ``awaits`` entry of a need names another known need, or a named resource (PD-22)."""
+    known = {n.id for n in needs}
+    answers = "|".join(a.value for a in Answer)
+    for need in needs:
+        for ref in need.awaits:
+            if ref.startswith(RESOURCE_PREFIX):
+                if not ref.removeprefix(RESOURCE_PREFIX).strip():
+                    raise LoaderError(f"need {need.id!r}: awaits {ref!r} names no resource")
+                continue
+            nid, sep, direction = ref.partition("@")
+            if nid == need.id:
+                raise LoaderError(f"need {need.id!r}: awaits itself")
+            if nid not in known:
+                raise LoaderError(
+                    f"need {need.id!r}: awaits {nid!r} is not a known need id "
+                    f"(a resource is written {RESOURCE_PREFIX}<name>)"
+                )
+            if sep and direction not in {a.value for a in Answer}:
+                raise LoaderError(
+                    f"need {need.id!r}: awaits {ref!r} has unknown answer {direction!r} ({answers})"
                 )
 
 

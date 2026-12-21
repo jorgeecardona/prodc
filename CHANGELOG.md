@@ -6,6 +6,9 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ### Added
 
+- A research board (any need has `claim` or `answer`) shows questions answered, open and blocked
+  in `status` and `portfolio`, not a coverage percentage. A need can list what it waits for:
+  `awaits: [Q-1, "resource:FPGA board"]`.
 - `prodc gate <release>` exits 1 while a need of the release is not delivered. `--strict` also
   fails declared-only and unreviewed needs. Mark a release `shipped:` to be told when one of its
   needs regresses.

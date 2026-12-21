@@ -99,9 +99,13 @@ def to_json(
     hos: list[Handoff],
     principles: list[PrincipleReport] | None = None,
     decisions: list[Decision] | None = None,
+    research: bool = False,
 ) -> str:
     payload = {
-        "summary": _summary_payload(summary, orphan_map),
+        "summary": {
+            **_summary_payload(summary, orphan_map),
+            "questions": asdict(summary.questions) if research else None,
+        },
         "orphans": orphan_map,
         "roles": [
             {

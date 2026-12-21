@@ -86,6 +86,23 @@ awaited need with its state; `status` tags the decision; `lint` warns when a dec
 committed (`draft: false`) while blocked, decided against its own research, or waits on a
 withdrawn or product need. No need state changes: BLOCKED belongs to the decision.
 
+## Research boards
+
+A board where any need has a `claim` or an `answer` is a research board. `status` and `portfolio`
+then count questions and print no coverage percentage:
+
+```text
+3 answered (2 yes, 1 no) · 9 open · 0 blocked
+```
+
+- answered: DELIVERED with an `answer` (yes, no or inconclusive).
+- blocked: not DELIVERED, and an `awaits` entry or a `need:` proof is not met.
+- open: not DELIVERED and waiting for nothing.
+
+A DELIVERED need with no `answer` is counted as `settled with no answer`. In `status`, each row
+shows `yes`, `no`, `inconclusive`, `open` or `blocked`, and a blocked row says what it waits on.
+In a portfolio total, research boards are not part of the coverage percentage.
+
 ## Glossary
 
 The same word can mean different things in different places. A `glossary:` list (in any prodc
@@ -214,6 +231,7 @@ that view. A route that only redirects is not a screen: leave it out of the view
 | `tags` | flat filter labels (`status --tag X`); `lint` flags singletons, near-duplicate spellings, and a tag that names a goal/role/release/client |
 | `goal` | Goal id; absent = flagged ungoaled |
 | `release` | deprecated, removed in 0.12: list the need under `releases:` `needs:`. Still read: the need goes after the listed ones |
+| `awaits` | what the need waits for: `<need-id>[@yes\|no\|inconclusive]` or `resource:<name>` (a GPU run, an FPGA board). Not evidence, so it never changes the need's state. Remove a resource by hand when it arrives: `set Q-3 "awaits-=resource:FPGA board"` |
 | `expects` | The proof kind this need waits for: `test` (gherkin, pytest, vitest, playwright), `eval` (evalgate), `observed` (external), `accept` or `prototype`. Advisory: a HOLE shows `awaiting an eval`, `suggest` looks only in that kind of inventory, and `lint` warns when the wired proofs are of another kind. It never changes how a proof resolves |
 | `product` | `false` = infra/NFR, listed but not counted |
 | `withdrawn` | `reason`, `date`; a decision against the need (won't-do): always off the active board and out of coverage, with the record as its trace; set with `withdraw`, cleared with `reinstate` (#74) |
