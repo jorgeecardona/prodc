@@ -1,9 +1,10 @@
 ---
 title: "An idea with no need yet: a draft decision with empty `needs[]`"
-status: open
+status: done
 area: model
 owner: null
 filed: 2026-10-21
+fixed_in: 39e9cf7
 needs:
   - PD-16
 scope: S
