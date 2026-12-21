@@ -235,6 +235,7 @@ needs:
     - test:tests/test_release_gate.py::test_a_need_that_is_not_delivered_blocks
     - test:tests/test_release_gate.py::test_strict_blocks_declared_only_and_unattested
     - test:tests/test_release_gate.py::test_a_regressed_need_of_a_shipped_release_blocks
+    stage: committed
   - id: PD-22
     text: When a board tracks research questions, the developer can see which are answered,
       open or blocked, instead of a coverage percentage.
@@ -251,7 +252,7 @@ needs:
     draft: false
     draft_added: '2026-12-21'
     goal: G-2
-    stage: triaged
+    stage: committed
     proofs:
     - test:tests/test_research_status.py::test_portfolio_prints_answered_and_open_not_a_percentage
     - test:tests/test_research_status.py::test_status_shows_answered_open_and_blocked_rows
