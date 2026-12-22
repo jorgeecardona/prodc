@@ -98,7 +98,13 @@ def test_json_summary_counts_needs_by_strongest_source(
 
     main(["status", "--config", str(_project(tmp_path)), "--json"])
     summary = json.loads(capsys.readouterr().out)["summary"]
-    assert summary["evidence"] == {"primary": 1, "secondary": 1, "assumption": 0, "opinion": 1}
+    assert summary["evidence"] == {
+        "primary": 1,
+        "secondary": 1,
+        "assumption": 0,
+        "opinion": 1,
+        "machine_checked": 0,
+    }
     assert summary["must_evidence"] == summary["evidence"]  # deprecated key
 
 

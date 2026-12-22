@@ -92,7 +92,7 @@ def export_rows(results: list[NeedResult]) -> list[ExportRow]:
                 importance="" if n.importance is None else str(n.importance),
                 goal=n.goal or "",
                 release=n.release or "",
-                warrant=strongest.value if strongest is not None else "opinion",
+                warrant=n.warrant,
                 source_type=typed,
                 proof_detail="; ".join(r.detail),
                 text=" ".join(n.text.split()),

@@ -33,6 +33,7 @@ from .adapters import (
 )
 from .dedup import similarity
 from .model import (
+    MACHINE_CHECKED,
     RESOURCE_PREFIX,
     SOLUTION_VERBS,
     Answer,
@@ -696,16 +697,18 @@ class EvidenceCounts:
     secondary: int = 0
     assumption: int = 0
     opinion: int = 0
+    machine_checked: int = 0  # carried by a passing machine-checked proof (PD-23)
 
 
 def _evidence_counts(needs: list[Need]) -> EvidenceCounts:
     """Count ``needs`` by their strongest source kind (the same tier ``status`` shows per need)."""
-    kinds = [n.strongest_kind for n in needs]
+    tiers = [n.warrant for n in needs]
     return EvidenceCounts(
-        primary=kinds.count(SourceKind.PRIMARY),
-        secondary=kinds.count(SourceKind.SECONDARY),
-        assumption=kinds.count(SourceKind.ASSUMPTION),
-        opinion=kinds.count(None),
+        primary=tiers.count(SourceKind.PRIMARY),
+        secondary=tiers.count(SourceKind.SECONDARY),
+        assumption=tiers.count(SourceKind.ASSUMPTION),
+        opinion=tiers.count("opinion"),
+        machine_checked=tiers.count(MACHINE_CHECKED),
     )
 
 

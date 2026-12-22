@@ -31,6 +31,7 @@ INSTRUCTIONS = """\
 prodc keeps product needs as YAML in the repo. Each need has sources (evidence) and proofs (tests).
 Rules:
 - A need with no external evidence is an opinion. "Done" means a passing test proof.
+- A passing proof from a `machine_checked` adapter is evidence too. Never add that mark.
 - Never record a primary source. Primary is a real person's own words; a person adds it by
   editing the YAML. capture accepts only secondary and assumption.
 - Do not invent sources. Capture what was observed, with who and when.

@@ -221,6 +221,7 @@ def show_json(
                 for s in need.sources
             ],
             "proofs": list(need.proofs),
+            "machine_checked": list(need.machine_checked),
             "children": [{"id": c.id, "step": c.step} for c in need.children],
             "seam": list(need.seam),
         }

@@ -17,6 +17,8 @@ text tables.
    existing material about them (a report, a doc). A need backed only by an `assumption` (your own
    guess) or by nothing still loads, but `prodc` flags it as an opinion, because that is what it is
    until someone outside the room has asked.
+   One exception: a passing proof from an adapter the board owner marked `machine_checked` (for
+   example a Lean build) is evidence too. Never add that mark yourself.
 2. **"Done" is a claim the tests back.** You do not mark a need done; you attach a *proof*. A
    locator into the real test suite. `prodc status` resolves those and reports each need as
    DELIVERED, PENDING, HOLE (an honest gap, no proof yet), BROKEN (a proof that points at

@@ -88,6 +88,12 @@ How a `results` report is read:
   every parametrised case of its function and passes only when all of them pass. A locator with
   `[params]` claims only that case (#122).
 
+`command` is the only proof kind that runs a program. The other kinds read files. For `external`,
+your own script or CI job runs the check and writes the `results` file.
+
+`machine_checked = true` marks a proof adapter whose pass counts as evidence. See
+[Machine-checked proofs](#machine-checked-proofs).
+
 `need` is a need→need edge for the question→question DAG ("B can't be posed until A settles"): a proof whose payload is another need id. It is resolved by prodc itself, not a configured adapter, so it needs no `[proofs.need]` block (one would be shadowed). Cycles (A→B→A) resolve to BROKEN, not an infinite loop. B does not inherit A's answer. The dependency only requires A settled, optionally in a given direction.
 
 ### `command`: the generic hook
@@ -106,6 +112,94 @@ timeout = 10                           # seconds, optional (default 10)
 ```
 
 `state` is `delivered` / `pending` / `broken` / `unresolved`; `detail` is optional. The command comes only from this config (trusted); the locator is passed as data, never executed. A non-zero exit, a timeout, unparseable output, or an unknown `state` resolves to UNRESOLVED ("could not read"), never a false DELIVERED. The hook inherits the environment and owns any network/secrets itself.
+
+### Machine-checked proofs
+
+Set `machine_checked = true` when a pass of this adapter is a machine check, such as a compiled
+proof. A need with such a passing proof is not an opinion, so it needs no source.
+
+```toml
+[proofs.external]
+kind = "external"
+results = "lean-results.json"
+machine_checked = true
+```
+
+The mark is your promise about what a pass means. prodc does not verify it. For Lean, promise:
+
+- the module builds,
+- the theorem has no `sorry`,
+- it uses no axiom except `propext`, `Classical.choice` and `Quot.sound`.
+
+What counts:
+
+- A pass read from the `results` file counts.
+- A declared proof (`*`), a failing or pending proof, and a missing or unreadable file do not.
+- `need:<id>` does not count. Give the need its own proof, or a source.
+- A proof listed under a flow's `seam` does not count.
+
+The mark is allowed on `external`, `evalgate`, `pytest`, `vitest`, `playwright` and `gherkin`, and
+only with `results`. Primary sources stay human-only.
+
+`status` and `show` print the warrant `machine-checked`. A primary or secondary source on the same
+need is shown instead, because it is a person's words.
+
+### Recipe: Lean 4 with `lake build`
+
+1. Save this as `scripts/lean-check.py` in the Lean project. Edit `MILESTONES`.
+
+```python
+"""Write lean-results.json: true when the module builds and uses only the standard axioms."""
+
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+MILESTONES = {"M1": ("Demo.Basic", "m1")}  # milestone id -> (module, theorem)
+ALLOWED = {"propext", "Classical.choice", "Quot.sound"}  # a sorry shows up as sorryAx
+
+
+def check(module: str, theorem: str) -> bool:
+    if subprocess.run(["lake", "build", module]).returncode != 0:
+        return False
+    with tempfile.NamedTemporaryFile("w", suffix=".lean") as probe:
+        probe.write(f"import {module}\n#print axioms {theorem}\n")
+        probe.flush()
+        run = subprocess.run(["lake", "env", "lean", probe.name], capture_output=True, text=True)
+    if run.returncode != 0:
+        return False
+    if "does not depend on any axioms" in run.stdout:
+        return True
+    found = re.search(r"depends on axioms: \[(.*?)\]", run.stdout, re.DOTALL)
+    return found is not None and {a.strip() for a in found[1].split(",")} <= ALLOWED
+
+
+results = {key: check(*target) for key, target in MILESTONES.items()}
+Path("lean-results.json").write_text(json.dumps(results, indent=2) + "\n")
+```
+
+2. Add the `[proofs.external]` table above to `prodc.toml`.
+
+3. Give each need the proof `external:<milestone-id>`:
+
+```yaml
+needs:
+  - id: M-1
+    text: Theorem m1 is proved.
+    proofs: ["external:M1"]
+```
+
+4. Run the script, then prodc:
+
+```bash
+python3 scripts/lean-check.py
+prodc status
+```
+
+prodc does not check how old `lean-results.json` is. Run the script in CI before prodc, and do not
+commit the file.
 
 ### `views`: the view inventory
 

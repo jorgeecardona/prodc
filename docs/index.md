@@ -16,7 +16,8 @@ Both rules are about evidence.
 
 1. A need with no evidence is an **opinion**. When you write that a user wants something, record
    the source: a quote from an interview, a ticket, an email. A need with no primary or
-   secondary source still loads, and prodc marks it as an opinion.
+   secondary source still loads, and prodc marks it as an opinion. The exception is a passing
+   [machine-checked proof](config.md#machine-checked-proofs), such as a Lean build.
 2. A need is done when a test proves it. You do not set a need to delivered by hand. You attach a
    **proof**: a locator that points into your test suite. `prodc status` resolves the locators
    and computes the state of each need.

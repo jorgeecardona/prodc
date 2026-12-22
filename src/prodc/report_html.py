@@ -411,7 +411,7 @@ function renderDetail(n) {
   if (n.attestation) { const at = n.attestation; push("attested", `${esc(at.who)} (${esc(at.kind)})${at.date?" · "+esc(at.date):""}${at.verdict?" · "+esc(at.verdict):""}`); }
 
   let srcHtml;
-  if (!n.sources.length) srcHtml = '<span class="warn">no source: this need is an opinion</span>';
+  if (!n.sources.length) srcHtml = n.opinion ? '<span class="warn">no source: this need is an opinion</span>' : '<span class="tag">machine-checked</span> a passing proof, not a person\'s words';
   else srcHtml = n.sources.map(s => {
     const head = `<span class="tag">${esc(s.kind)}</span>${s.who?" "+esc(s.who):""}${s.role?' <span class="meta">('+esc(s.role)+')</span>':""}${s.date?' <span class="meta">· '+esc(s.date)+'</span>':""}`;
     const q = s.quote ? `<div class="q">“${esc(s.quote)}”</div>` : "";

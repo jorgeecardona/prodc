@@ -277,6 +277,11 @@ needs:
       observed_at: '2026-12-22'
       note: Jorge confirmed to the pm on 2026-12-22. A person adds the primary source.
     goal: G-2
+    proofs:
+    - test:tests/test_machine_checked.py::test_passing_machine_checked_proof_is_evidence
+    - test:tests/test_machine_checked.py::test_no_other_proof_is_evidence
+    - test:tests/test_machine_checked.py::test_unreadable_results_file_is_not_evidence
+    - test:tests/test_machine_checked.py::test_lint_status_and_show_name_the_machine_check
 
 decisions:
   - id: DEC-1

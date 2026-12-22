@@ -37,6 +37,10 @@ class SourceKind(StrEnum):
     ASSUMPTION = "assumption"  # our own stated belief, no external evidence yet (the floor)
 
 
+#: The warrant of a need that rests on a passing machine-checked proof and on no person's words.
+MACHINE_CHECKED = "machine-checked"
+
+
 class ProofState(StrEnum):
     """The state of a single proof locator, reported by its adapter."""
 
@@ -535,6 +539,9 @@ class Need:
     terms: tuple[str, ...] = ()  # glossary terms this need uses (#72); each must be defined
     visual: bool = False  # about how the product looks: needs a judge's verdict (PD-17)
     verdicts: tuple[LookVerdict, ...] = ()  # one per judge and screenshot
+    # Derived at load, never written to the file: the proofs that pass in a results file of a
+    # ``machine_checked`` adapter (PD-23).
+    machine_checked: tuple[str, ...] = ()
 
     @property
     def draft(self) -> bool:
@@ -548,12 +555,26 @@ class Need:
 
     @property
     def is_opinion(self) -> bool:
-        """No external evidence yet: no primary or secondary source, only an assumption or nothing.
+        """No evidence yet: no primary or secondary source and no passing machine-checked proof.
 
         Not "no source": a bare need is an unrecorded assumption, so an opinion is a belief not yet
         grounded in the user or the world (Torres: an unvalidated desirability assumption).
         """
+        if self.machine_checked:
+            return False
         return not any(s.kind in (SourceKind.PRIMARY, SourceKind.SECONDARY) for s in self.sources)
+
+    @property
+    def warrant(self) -> str:
+        """The evidence tier to show: a source kind, ``machine-checked`` or ``opinion``.
+
+        A person's words (primary, secondary) outrank a machine check, which outranks an
+        assumption.
+        """
+        kind = self.strongest_kind
+        if self.machine_checked and kind in (None, SourceKind.ASSUMPTION):
+            return MACHINE_CHECKED
+        return kind.value if kind is not None else "opinion"
 
     @property
     def look_gap(self) -> str | None:
@@ -581,7 +602,7 @@ class Need:
 
     @property
     def strongest_kind(self) -> SourceKind | None:
-        """The strongest source kind backing this need, or None when it is an opinion."""
+        """The strongest source kind backing this need, or None when it has no source."""
         order = list(SourceKind)  # declaration order is strongest-first
         kinds = {s.kind for s in self.sources}
         return next((k for k in order if k in kinds), None)

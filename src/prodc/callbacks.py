@@ -181,7 +181,6 @@ def _invoke(command: tuple[str, ...], payload: str, cwd: Path, timeout: float) -
 
 
 def _need_json(need: Need, state: str) -> dict[str, object]:
-    strongest = need.strongest_kind
     return {
         "id": need.id,
         "text": need.text,
@@ -191,5 +190,5 @@ def _need_json(need: Need, state: str) -> dict[str, object]:
         "must": need.must,
         "goal": need.goal,
         "release": need.release,
-        "warrant": strongest.value if strongest is not None else "opinion",
+        "warrant": need.warrant,
     }

@@ -16,7 +16,7 @@ from .adapters import StorybookAdapter
 from .board import gather, path_summary
 from .config import Config
 from .glossary import collisions
-from .model import Model, NeedResult, NeedState, plan_order
+from .model import MACHINE_CHECKED, Model, NeedResult, NeedState, plan_order
 from .status import active_decisions, group_state, state_priority
 
 _LABEL = {
@@ -70,8 +70,8 @@ def _warrant(r: NeedResult) -> str:
     example ``secondary (ticket)``.
     """
     strongest = r.need.strongest_kind
-    if strongest is None:
-        return "opinion"
+    if strongest is None or r.need.warrant == MACHINE_CHECKED:
+        return r.need.warrant
     kinds = (source_type(s.locator) for s in r.need.sources if s.kind is strongest)
     typed = next((t for t in kinds if t), None)
     return f"{strongest.value} ({typed})" if typed else strongest.value

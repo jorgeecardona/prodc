@@ -189,6 +189,8 @@ The Python modules are not a public API. Use the CLI, `--json` and the YAML file
 - Source kinds: `primary` (the user's own words), `secondary` (a report, a ticket, an internal
   doc), or `assumption` (a guess). A need with no primary or secondary source is an opinion.
   `lint` warns on an opinion; `status --strict` fails on any opinion.
+- Machine-checked proofs: mark an adapter `machine_checked = true` (for example a Lean build) and
+  its passing proof counts as the need's evidence.
 - Proof adapters: Gherkin scenarios and tags, pytest node ids, vitest tests, Playwright tests,
   Storybook stories, file existence, human sign-off, citations, eval metric gates, external
   result files, and a generic `command`. Give it cucumber-json or JUnit XML to use real test

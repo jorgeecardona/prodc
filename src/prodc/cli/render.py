@@ -14,6 +14,7 @@ from collections.abc import Callable
 from ..board import path_summary, warrant
 from ..inbox import InboxItem
 from ..model import (
+    MACHINE_CHECKED,
     Decision,
     Goal,
     Issue,
@@ -60,7 +61,8 @@ def provenance_counts(results: list[NeedResult]) -> dict[str, int]:
     """How many needs carry each evidence tier (primary/secondary/assumption/opinion)."""
     counts = {"primary": 0, "secondary": 0, "assumption": 0, "opinion": 0}
     for r in results:
-        counts[warrant(r.need).split(":", 1)[0]] += 1
+        tier = warrant(r.need).split(":", 1)[0]
+        counts[tier] = counts.get(tier, 0) + 1
     return counts
 
 
@@ -734,7 +736,10 @@ def render_show(
             if s.note:
                 lines.append(f"      note: {s.note}")
     else:
-        lines.append("  sources: (none, opinion)")
+        lines.append(f"  sources: (none{', opinion' if need.is_opinion else ''})")
+    if need.machine_checked:
+        passed = ", ".join(need.machine_checked)
+        lines.append(f"  machine-checked: {passed} (a machine check, not a person's words)")
     if need.children:
         rendered = ", ".join(c.id if c.step is None else f"{c.id}@{c.step}" for c in need.children)
         lines.append(f"  children: {rendered}")
@@ -846,6 +851,8 @@ def render_portfolio(rows: list[RepoRow], totals: PortfolioTotals | None = None)
             continue
         p = row.provenance
         prov = f"{p['primary']}/{p['secondary']}/{p['assumption']}/{p['opinion']}"
+        if MACHINE_CHECKED in p:
+            prov += f" (+{p[MACHINE_CHECKED]} {MACHINE_CHECKED})"
         if row.questions is not None:
             out.append(f"  {row.repo:<18} {questions_text(row.questions)}   {prov}")
             continue

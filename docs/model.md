@@ -305,6 +305,9 @@ A need with **no `primary` or `secondary` source** (only an assumption, or nothi
 **opinion**: nothing from the user or the world yet. Old kind names still load, mapped on:
 `interview`→`primary`, `artifact`→`secondary`, `proxy`/`internal`→`assumption`.
 
+A need with a passing [machine-checked proof](config.md#machine-checked-proofs) is not an opinion,
+even with no source.
+
 | Attestation `kind` | Is |
 |---|---|
 | `human` | a person reviewed the proof link |

@@ -34,7 +34,7 @@ A leaf need (no children) is resolved from its proofs.
 
 | State | Meaning |
 |---|---|
-| *opinion* | no `primary` or `secondary` source (only an assumption, or none): an unvalidated desirability assumption |
+| *opinion* | no `primary` or `secondary` source (only an assumption, or none) and no passing [machine-checked proof](config.md#machine-checked-proofs) |
 | `HOLE` | sourced, but no proof at all (an honest gap, never a failure) |
 | `PENDING` | a proof is declared/planned, not yet green |
 | `DELIVERED` | every proof is green |

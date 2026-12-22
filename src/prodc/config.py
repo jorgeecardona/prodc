@@ -249,6 +249,7 @@ _PROOF_KEYS = frozenset(
         "timeout",
         "index",
         "url",
+        "machine_checked",
     ]
 )
 _SOURCE_KEYS = frozenset(
@@ -299,6 +300,23 @@ def _unknown_packs(packs: tuple[str, ...]) -> tuple[str, ...]:
         for name in packs
         if name not in CATALOG_PACKS
     )
+
+
+#: The kinds that read a results file, so their pass can be a machine check (PD-23).
+_RESULTS_KINDS = ("gherkin", "pytest", "vitest", "playwright", "external", "evalgate")
+
+
+def _is_machine_checked(name: str, tbl: dict[str, object]) -> bool:
+    """The ``machine_checked`` mark of one proof table; refused where no results file is read."""
+    mark = tbl.get("machine_checked", False)
+    where = f"[proofs.{name}].machine_checked"
+    if not isinstance(mark, bool):
+        raise ConfigError(f"{where} must be true or false")
+    if mark and (tbl.get("kind") not in _RESULTS_KINDS or not isinstance(tbl.get("results"), str)):
+        raise ConfigError(
+            f"{where} needs a results file and a kind that reads one ({'|'.join(_RESULTS_KINDS)})"
+        )
+    return mark
 
 
 _DEPRECATED_PROOF_KINDS: dict[str, str] = {
@@ -367,6 +385,7 @@ class Config:
     file_globs: list[str]
     issue_globs: list[str] = field(default_factory=list[str])  # [prodc].issues: issue files (#36)
     adapters: dict[str, Adapter] = field(default_factory=dict[str, Adapter])
+    machine_checked: frozenset[str] = frozenset()  # proof adapters marked machine_checked (PD-23)
     source_adapters: dict[str, SourceAdapter] = field(default_factory=dict[str, SourceAdapter])
     duplicate_threshold: float = 0.8  # [lint].duplicate_threshold: dupe score to flag (#55)
     stale_after_days: int | None = None  # [lint].stale_after_days: flag older evidence (#58)
@@ -471,6 +490,7 @@ class Config:
 
         adapters: dict[str, Adapter] = {}
         proofs = _as_dict(raw.get("proofs", {}), "[proofs]")
+        machine_checked: set[str] = set()
         for name, body in proofs.items():
             tbl = _as_dict(body, f"[proofs.{name}]")
             kind = tbl.get("kind")
@@ -484,6 +504,8 @@ class Config:
             repo_field = tbl.get("repo")
             proof_root = root / repo_field if isinstance(repo_field, str) else root
             results = tbl.get("results")
+            if _is_machine_checked(name, tbl):
+                machine_checked.add(name)
             inner = builder(
                 _Spec(name, tbl, proof_root, results if isinstance(results, str) else None)
             )
@@ -597,6 +619,7 @@ class Config:
             file_globs=file_globs,
             issue_globs=issue_globs,
             adapters=adapters,
+            machine_checked=frozenset(machine_checked),
             source_adapters=source_adapters,
             duplicate_threshold=float(dup),
             stale_after_days=stale,

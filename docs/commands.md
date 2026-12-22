@@ -34,8 +34,8 @@ Commands take `--config prodc.toml` (default) and `--json`, except: `report` and
 |---|---|
 | `total`, `delivered`, `pending`, `hole`, `broken`, `unresolved` | needs per state |
 | `must_hole` | deprecated, removed in 0.12: the same number as `hole` |
-| `opinion` | needs with no primary or secondary source |
-| `evidence` | `{primary, secondary, assumption, opinion}`: needs by their strongest source kind; `opinion` here is a need with no source at all (#120) |
+| `opinion` | needs with no primary or secondary source and no passing [machine-checked proof](config.md#machine-checked-proofs) |
+| `evidence` | `{primary, secondary, assumption, opinion, machine_checked}`: needs by their warrant; `opinion` here is a need with no source and no machine check (#120) |
 | `must_evidence` | deprecated, removed in 0.12: the same counts as `evidence` |
 | `coverage` | `delivered / total` |
 | `orphans` | proof scenarios that no need claims |

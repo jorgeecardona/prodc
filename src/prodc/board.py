@@ -228,15 +228,12 @@ def warrant(need: Need) -> str:
     by that kind even if it is an opinion (only an assumption). The opinion roll-up lives in the
     gap counts, this column shows the literal evidence tier.
     """
-    strongest = need.strongest_kind  # the one source-strength ranking lives on the model
-    if strongest is None:
-        return "opinion"
-    if strongest is SourceKind.PRIMARY:
+    if need.strongest_kind is SourceKind.PRIMARY:
         src = next((s for s in need.sources if s.kind is SourceKind.PRIMARY and s.who), None)
         if src is None:
             return "primary"
         return f"primary:{src.who}" + (f" ({src.role})" if src.role else "")
-    return strongest.value
+    return need.warrant
 
 
 def path_summary(r: NeedResult) -> str | None:
@@ -293,7 +290,6 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
     """
     need = r.need
     if flavor == "html":
-        strongest = need.strongest_kind
         return {
             "id": need.id,
             "text": need.text,
@@ -304,7 +300,7 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
             "who": need.who or "(unassigned)",
             "client": need.client,
             "opinion": need.is_opinion,
-            "warrant": strongest.value if strongest is not None else "opinion",
+            "warrant": need.warrant,
             "importance": need.importance,
             "goal": need.goal,
             "release": need.release,

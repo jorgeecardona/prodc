@@ -38,6 +38,7 @@ from .model import (
     Outcome,
     Principle,
     ProofKind,
+    ProofState,
     Release,
     Role,
     Source,
@@ -240,6 +241,22 @@ def _check_verdicts(needs: list[Need], config: Config) -> list[Need]:
         else n
         for n in needs
     ]
+
+
+def _check_machine_proofs(needs: list[Need], config: Config) -> list[Need]:
+    """Record on each need its proofs that pass as a machine check (PD-23).
+
+    A declared pass (no results file, or an unreadable one) never counts.
+    """
+
+    def passes(locator: str) -> bool:
+        name, _, payload = locator.partition(":")
+        if name not in config.machine_checked:
+            return False
+        result = config.adapters[name].resolve(payload)
+        return result.state is ProofState.DELIVERED and not result.declared
+
+    return [replace(n, machine_checked=tuple(p for p in n.proofs if passes(p))) for n in needs]
 
 
 def _stage(raw: object, draft: bool, where: str) -> Stage:
@@ -899,7 +916,7 @@ def load(config: Config) -> Model:
         acc.glossary.extend(f.glossary)
         acc.notices.extend(f.notices)
         acc.deprecations.extend(f.deprecations)
-    acc.needs = _check_verdicts(acc.needs, config)
+    acc.needs = _check_machine_proofs(_check_verdicts(acc.needs, config), config)
     _check_variants(acc.needs)
     _check_children(acc.needs)
     _check_awaits(acc.needs)
