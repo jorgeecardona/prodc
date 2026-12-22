@@ -17,4 +17,4 @@ releases:
     needs: [PD-19]
   - id: R-2
     text: Evidence you can trust.
-    needs: [PD-3, PD-7, PD-12, PD-15]
+    needs: [PD-23, PD-3, PD-7, PD-12, PD-15]

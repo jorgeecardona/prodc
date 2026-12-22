@@ -260,6 +260,23 @@ needs:
     - test:tests/test_research_status.py::test_status_shows_answered_open_and_blocked_rows
     - test:tests/test_research_status.py::test_inconclusive_and_unanswered_are_counted_apart
     - test:tests/test_research_status.py::test_product_board_keeps_coverage_and_research_stays_out_of_the_total
+  - id: PD-23
+    text: When a need is a theorem with a machine-checked proof, the developer can count
+      a passing proof as its evidence, so the need is not an opinion and needs no person's
+      words.
+    sources:
+    - kind: assumption
+      who: prodc-pm
+      date: '2026-12-22'
+    - kind: secondary
+      who: Jorge, relayed by session zippy-baymax-bd141
+      date: '2026-12-22'
+      quote: He rules that a Lean proof (builds, no sorry, only standard axioms) is enough
+        evidence.
+      locator: cabildo message 27721
+      observed_at: '2026-12-22'
+      note: Jorge confirmed to the pm on 2026-12-22. A person adds the primary source.
+    goal: G-2
 
 decisions:
   - id: DEC-1
