@@ -1,6 +1,6 @@
-# Where prodc is going: goals (why) and releases (what first, in ship order).
-# A release lists its needs, first to do first.
-# The first release with an open need is the current release; `prodc issue next` picks from it.
+# Where prodc is going: goals (why) and milestones (what first, in ship order).
+# A milestone lists its needs, first to do first.
+# The first milestone with an open need is the current milestone; `prodc issue next` picks from it.
 
 goals:
   - id: G-1
@@ -8,7 +8,7 @@ goals:
   - id: G-2
     text: A project's needs and proofs stay correct without a person checking them by hand.
 
-releases:
+milestones:
   - id: "0.12"
     text: A release waits for its needs, and the deprecated surface is gone.
     needs: [PD-21, PD-22, PD-16, PD-17]
