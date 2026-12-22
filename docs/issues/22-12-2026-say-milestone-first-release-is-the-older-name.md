@@ -1,9 +1,10 @@
 ---
-title: "say milestone first; release is the older name, still works"
-status: ready
+title: say milestone first; release is the older name, still works
+status: done
 area: docs
 owner: null
 filed: 2026-12-22
+fixed_in: 33cc961
 needs:
   - PD-24
 scope: S
