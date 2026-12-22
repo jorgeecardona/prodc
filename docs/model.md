@@ -13,7 +13,7 @@ id that other records point at and its own slot in the model; everything else is
 | **Source** | where it came from; `primary`/`secondary`/`assumption`; no primary/secondary = opinion | `sources:` on a need |
 | **Proof** | `<adapter>:<payload>` resolved against the repo | `proofs:` on a need |
 | **Goal** | measurable objective needs trace up to; `id`, `text`, `metric`, `description`, `target` | `goals:` |
-| **Milestone** | a set of needs that is hit when all of them are DELIVERED; list order = ship order; `id`, `text`, `needs` (need ids, first to do first), `shipped` (date it went out; `gate` then reports a need of it that is not DELIVERED as `regressed`). The current milestone is derived, never stored: the first milestone with a need not DELIVERED. `plan` ranks it first and `issue next` picks from it | `milestones:` |
+| **Milestone** | a set of needs that is hit when all of them are DELIVERED; list order = ship order; `id`, `text`, `needs` (need ids, first to do first), `shipped` (date it went out; `gate` then reports a need of it that is not DELIVERED as `regressed`). `releases:` is the older name, still works. The current milestone is derived, never stored: the first milestone with a need not DELIVERED. `plan` ranks it first and `issue next` picks from it | `milestones:` |
 | **Role** | a named function in the product's world; `who`+`client` is an instance of it (John@Sincerely is the `owner`); `id`, `text` | `roles:` |
 | **Principle** | the vision, held as given (not validated); `scope`, `sources`, `revised_at`, guard `proofs` + `implemented_in`; an `out_of_scope` withdrawal cites it, and revising it re-opens decisions taken under it | `principles:` |
 | **Decision** | the solution chosen for a need over the `alternatives` rejected (OST), resting on which `principles`; `needs` required (what it *serves*), empty only on a `draft` (an idea with no need yet); optional `awaits` (the research it *waits on*) | `decisions:` |
@@ -230,7 +230,7 @@ that view. A route that only redirects is not a screen: leave it out of the view
 | `terms` | glossary terms this need uses (see Glossary). Each must be defined for the need's client |
 | `tags` | flat filter labels (`status --tag X`); `lint` flags singletons, near-duplicate spellings, and a tag that names a goal/role/milestone/client |
 | `goal` | Goal id; absent = flagged ungoaled |
-| `release` | deprecated, removed in 0.12: list the need under `milestones:` `needs:`. Still read: the need goes after the listed ones |
+| `release` | a field on a need that names its milestone. Deprecated, removed in 0.12: list the need under `milestones:` `needs:`. Still read: the need goes after the listed ones |
 | `awaits` | what the need waits for: `<need-id>[@yes\|no\|inconclusive]` or `resource:<name>` (a GPU run, an FPGA board). Not evidence, so it never changes the need's state. Remove a resource by hand when it arrives: `set Q-3 "awaits-=resource:FPGA board"` |
 | `expects` | The proof kind this need waits for: `test` (gherkin, pytest, vitest, playwright), `eval` (evalgate), `observed` (external), `accept` or `prototype`. Advisory: a HOLE shows `awaiting an eval`, `suggest` looks only in that kind of inventory, and `lint` warns when the wired proofs are of another kind. It never changes how a proof resolves |
 | `product` | `false` = infra/NFR, listed but not counted |
@@ -255,7 +255,7 @@ milestones:
 A need in no milestone is not planned yet. The load fails on an unknown id, on a need listed twice,
 and on a need whose old `release:` field names another milestone than the one that lists it.
 
-`releases:` is another name for `milestones:` and keeps working. A file with both keys is a load
+`releases:` is the older name for `milestones:`, still works. A file with both keys is a load
 error.
 
 ## States

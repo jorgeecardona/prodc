@@ -50,6 +50,7 @@ on a BROKEN proof. A need with no evidence is a warning.
 ## Block a milestone
 
 Run `prodc gate` in the job that ships. It exits 1 while the milestone cannot ship.
+`release` is the older name for milestone, still works.
 
 ```bash
 prodc gate R-1 --strict

@@ -55,6 +55,7 @@ Read tools (marked read-only for the client):
 | `status` | `prodc status` (`client`, `goal`, `tag`, `only_must`, `include_drafts`, `stale_days`) |
 | `show` | `prodc show <id>` |
 | `plan` | `prodc plan` |
+| `gate` | `prodc gate <milestone>` (`release` is the older name, still works) |
 | `lint` | `prodc lint` |
 | `inbox` | `prodc inbox` |
 | `brief` | `prodc brief <client>` |

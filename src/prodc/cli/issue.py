@@ -90,7 +90,9 @@ def add_issue_parser(ip: argparse.ArgumentParser) -> None:
     cl.add_argument("--fixed-in", required=True, metavar="SHA", help="the sha on the mainline")
     cl.set_defaults(func=cmd_issue_close)
 
-    nx = sub("next", "the ready issue to work on next, from the current milestone")
+    nx = sub(
+        "next", "the ready issue to work on next, from the current milestone (older name: release)"
+    )
     nx.add_argument("--limit", type=int, default=5, help="most candidates to list (default 5)")
     nx.add_argument("--owner", default=None, help="also count issues this owner holds as ready")
     nx.set_defaults(func=cmd_issue_next)

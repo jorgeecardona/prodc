@@ -42,7 +42,8 @@ text tables.
 - **Say who reviewed.** `prodc attest` needs `--human` or `--ai`. Record your own review with
   `--ai`. Never use `--human`: only a person records a human review.
 - **A need has no priority.** Every need is needed. To say what to do first, add its id to the
-  `needs:` list of a milestone, in order. Do not write `must`, `importance` or `release` on a need.
+  `needs:` list of a milestone, in order (`release` is the older name for milestone, still works).
+  Do not write `must`, `importance` or `release` on a need.
 
 ## What goes in prodc, and what does not
 

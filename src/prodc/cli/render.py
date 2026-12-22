@@ -696,7 +696,7 @@ def render_show(
     if path:
         lines.append(f"  path: {path}")
     if need.release:
-        lines.append(f"  release: {need.release}")
+        lines.append(f"  milestone: {need.release}")
     if need.claim:
         lines.append(f"  claim: {need.claim}")
     if need.attestation:

@@ -122,7 +122,10 @@ def build_server(root: Path) -> MCPServer:
 
     @server.tool(annotations=_READ)
     def plan(include_drafts: bool = False, revisit_days: int | None = None) -> dict[str, Any]:
-        """What to work on next, ordered by the milestones, then state and evidence."""
+        """What to work on next, ordered by the milestones, then state and evidence.
+
+        ``release`` is the older name for milestone, still works.
+        """
         argv = ["plan"]
         _flag(argv, "include-drafts", include_drafts)
         _flag(argv, "revisit", revisit_days)
@@ -134,7 +137,7 @@ def build_server(root: Path) -> MCPServer:
     ) -> dict[str, Any]:
         """Can this milestone ship? Exit code 1 means a need blocks it.
 
-        ``release`` is another name for ``milestone``: pass one of the two.
+        ``release`` is the older name for ``milestone``, still works: pass one of the two.
         """
         name = milestone or release
         if name is None or (milestone and release):
@@ -299,7 +302,9 @@ def build_server(root: Path) -> MCPServer:
         """The ready issue to work on next: walked from the top of the current milestone.
 
         ``pick`` is the issue to take; ``skip`` says why there is none (no-board, no-register,
-        no-releases, all-delivered, no-linked-issue). ``owner`` also counts issues it holds.
+        no-releases, all-delivered, no-linked-issue). ``no-releases`` means no milestone is
+        declared (``release`` is the older name, still works). ``owner`` also counts issues it
+        holds.
         """
         argv = ["issue", "next", "--limit", str(limit)]
         _flag(argv, "owner", owner)

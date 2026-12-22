@@ -6,16 +6,16 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ### Added
 
-- `milestone` is another name for `release`: write `milestones:` in the YAML. `status --json`,
-  `plan --json`, `gate --json` and `issue next --json` carry both keys. `release` keeps working.
-  A file with both `milestones:` and `releases:` does not load.
+- Milestone is the main word: write `milestones:` in the YAML. `release` is the older name, still
+  works. `status --json`, `plan --json`, `gate --json`, `issue next --json` and the callback
+  payload carry both keys. A file with both `milestones:` and `releases:` does not load.
 - A passing machine-checked proof counts as a need's evidence: mark the adapter
   `machine_checked = true`. `status` and `show` print `machine-checked`.
 - A research board (any need has `claim` or `answer`) shows questions answered, open and blocked
   in `status` and `portfolio`, not a coverage percentage. A need can list what it waits for:
   `awaits: [Q-1, "resource:FPGA board"]`.
-- `prodc gate <release>` exits 1 while a need of the release is not delivered. `--strict` also
-  fails declared-only and unreviewed needs. Mark a release `shipped:` to be told when one of its
+- `prodc gate <milestone>` exits 1 while a need of the milestone is not delivered. `--strict` also
+  fails declared-only and unreviewed needs. Mark a milestone `shipped:` to be told when one of its
   needs regresses.
 - Record an idea that has no need yet: `prodc add decision D-1 --draft` without `--needs`.
   `status` lists it under `ideas`; `set D-1 needs+=N-1` and `set D-1 draft=false` promote it.
@@ -27,6 +27,8 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ### Changed
 
+- Help, `show`, the MCP tool text and the docs say milestone first. `show` prints `milestone:`
+  where it printed `release:`.
 - The first line of `gate` counts the needs that block: `blocked: 1 of 4 needs`.
 - Python 3.14 and 3.15 are tested and supported.
 

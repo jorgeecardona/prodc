@@ -189,6 +189,7 @@ def _need_json(need: Need, state: str) -> dict[str, object]:
         "client": need.client,
         "must": need.must,
         "goal": need.goal,
+        "milestone": need.release,
         "release": need.release,
         "warrant": need.warrant,
     }

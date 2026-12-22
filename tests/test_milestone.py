@@ -1,4 +1,4 @@
-"""``milestone`` is another name for ``release``: in the YAML, the gate and the JSON (PD-24)."""
+"""``milestone`` is the main word, ``release`` the older name that still works (PD-24)."""
 
 from __future__ import annotations
 
@@ -88,3 +88,31 @@ def test_columns_take_both_words(tmp_path: Path, capsys: pytest.CaptureFixture[s
     main(["status", "--columns", "id,release,milestone", "--config", config])
     out = capsys.readouterr().out
     assert any(line.split() == ["A-1", "M-1", "M-1"] for line in out.splitlines())
+
+
+@pytest.mark.parametrize(
+    ("command", "says"),
+    [
+        (["gate"], "milestone id from milestones: (releases: is the older name, still works)"),
+        (["--help"], "milestone (older name: release)"),
+        (["issue", "--help"], "current milestone (older name: release)"),
+    ],
+)
+def test_help_says_milestone_first(
+    command: list[str],
+    says: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COLUMNS", "200")  # argparse wraps to the terminal width
+    with pytest.raises(SystemExit):
+        main(command if "--help" in command else [*command, "--help"])
+    assert says in " ".join(capsys.readouterr().out.split())
+
+
+def test_show_prints_milestone(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    config = _board(tmp_path, _PLAN.replace("milestones:", "releases:"))
+    main(["show", "A-1", "--config", config])
+    out = capsys.readouterr().out
+    assert "  milestone: M-1" in out
+    assert "release:" not in out

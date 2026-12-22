@@ -370,6 +370,6 @@ command = ["./hooks/notify.sh"]    # argv (no shell); receives the JSON payload 
 timeout = 30                       # seconds (optional, default 30)
 ```
 
-The stdin payload is `{"event", "from", "to", "need": {id, text, state, who, client, must, goal, release, warrant}, "board": {coverage_pct, delivered, total}}`. A need is DELIVERED-green when `to == "delivered"`; use that to update the external tracker, notify the owner, or append to a changelog.
+The stdin payload is `{"event", "from", "to", "need": {id, text, state, who, client, must, goal, milestone, release, warrant}, "board": {coverage_pct, delivered, total}}`. `release` is the older name for `milestone`, still works. A need is DELIVERED-green when `to == "delivered"`; use that to update the external tracker, notify the owner, or append to a changelog.
 
 `sync` resolves the board, compares it to the ledger, fires the matching callbacks, and writes the ledger forward. The **first run** records a baseline and fires nothing (everything would look new). A callback that fails (non-zero exit, timeout, or spawn failure) is reported, makes `sync` exit non-zero, and its need is left un-advanced in the ledger so the next `sync` retries it. `--dry-run` shows which transitions would fire without running anything or writing the ledger.
