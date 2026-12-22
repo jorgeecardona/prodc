@@ -1,9 +1,10 @@
 ---
 title: Document the external lake-build recipe for Lean proofs
-status: open
+status: done
 area: adapters
 owner: null
 filed: 2026-12-22
+fixed_in: 7e58dfd
 needs:
   - PD-23
 scope: M
