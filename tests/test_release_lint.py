@@ -57,6 +57,6 @@ def _warnings(
 
 def test_only_an_empty_release_warns(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     got = _warnings(tmp_path, _NEEDS, capsys)
-    empty = "empty release: it lists no committed need"
+    empty = "empty milestone: it lists no committed need"
     assert {i for i, ws in got.items() if empty in ws} == {"R3", "R4"}
     assert not any("unscheduled" in w or "must" in w for ws in got.values() for w in ws)

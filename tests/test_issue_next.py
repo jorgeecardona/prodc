@@ -119,7 +119,7 @@ def test_walks_down_past_a_need_without_issue(repo: Path, capsys: Any) -> None:
     assert data["skip"] is None
     assert data["pick"]["issue"] == "second" and data["pick"]["need"] == "N-2"
     assert data["pick"]["need_rank"] == 2
-    assert data["pick"]["why"] == "N-2 is rank 2 in release R1: HOLE, opinion"
+    assert data["pick"]["why"] == "N-2 is rank 2 in milestone R1: HOLE, opinion"
     assert data["needs_without_issue"] == ["N-1"]
 
 
@@ -131,7 +131,7 @@ def test_an_issue_citing_two_needs_appears_once(repo: Path, capsys: Any) -> None
         ("both", "N-1"),
         ("only-two", "N-2"),
     ]
-    assert data["pick"]["why"].startswith("N-1 is rank 1 in release R1: HOLE")
+    assert data["pick"]["why"].startswith("N-1 is rank 1 in milestone R1: HOLE")
 
 
 def test_owner_counts_own_issues_as_ready(repo: Path, capsys: Any) -> None:

@@ -240,7 +240,7 @@ footer { max-width: 1040px; margin: 20px auto 40px; padding: 0 16px; color: var(
     <select id="group">
       <option value="client">Group by client</option>
       <option value="goal">Group by goal</option>
-      <option value="release">Group by release</option>
+      <option value="release">Group by milestone</option>
       <option value="state">Group by state</option>
       <option value="who">Group by who</option>
     </select>
@@ -404,7 +404,7 @@ function renderDetail(n) {
   push("who", esc(n.who));
   if (n.client) push("client", esc(n.client));
   if (n.goal) push("goal", esc(n.goal));
-  if (n.release) push("release", esc(n.release));
+  if (n.release) push("milestone", esc(n.release));
   if (n.claim) push("claim", esc(n.claim));
   if (n.proofs.length) push("proofs", n.proofs.map(p => `<span class="tag">${esc(p)}</span>`).join(" "));
   if (n.detail.length) push("resolution", n.detail.map(d => esc(d).replace(/https?:\/\/[^\s;<]+/g, u => `<a href="${u}">${u}</a>`)).join("<br>"));

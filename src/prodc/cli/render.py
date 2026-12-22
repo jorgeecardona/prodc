@@ -235,6 +235,7 @@ COLUMNS: dict[str, tuple[str, Callable[[NeedResult], str]]] = {
     "opinion": ("opinion", lambda r: "opinion" if r.need.is_opinion else ""),
     "goal": ("goal", lambda r: r.need.goal or ""),
     "release": ("release", lambda r: r.need.release or ""),
+    "milestone": ("milestone", lambda r: r.need.release or ""),
     "answer": ("answer", lambda r: r.need.answer.value if r.need.answer else ""),
     "client": ("client", lambda r: r.need.client or ""),
 }
@@ -471,8 +472,8 @@ def render_goals(
 
 
 def render_releases(rel_cov: list[tuple[Release, Summary]], research: bool = False) -> str:
-    """Per-release coverage, in ship order (#30)."""
-    out = ["\nreleases (ship order):"]
+    """Per-milestone coverage, in ship order (#30)."""
+    out = ["\nmilestones (ship order):"]
     for rel, rsum in rel_cov:
         title = f"  {rel.text}" if rel.text else ""
         out.append(f"  {rel.id:<12} {_progress(rsum, research)}{title}")
@@ -825,11 +826,11 @@ def render_plan(
     header = (
         f"plan: revisit: {len(ranked)} need(s) with undated or stale importance (#59)"
         if revisit
-        else "plan: ranked backlog (release order, then state + evidence + recurrence)"
+        else "plan: ranked backlog (milestone order, then state + evidence + recurrence)"
     )
     out = [header]
     if current is not None:
-        out.append(f"  now: release {current.id} ({current.text})")
+        out.append(f"  now: milestone {current.id} ({current.text})")
     for i, r in enumerate(ranked, 1):
         if now and i > 1 and ranked[i - 2].need.id in now and r.need.id not in now:
             out.append("  ---- later " + "-" * 40)
@@ -895,7 +896,7 @@ def render_gate(report: GateReport) -> str:
         return f"gate {report.release.id}: passed ({needs})"
     own = {b.need.id for b in report.blockers if b.release == report.release.id}
     regressed = {b.need.id for b in report.blockers if b.release != report.release.id}
-    elsewhere = f", {len(regressed)} regressed in a shipped release" if regressed else ""
+    elsewhere = f", {len(regressed)} regressed in a shipped milestone" if regressed else ""
     lines = [f"gate {report.release.id}: blocked: {len(own)} of {needs}{elsewhere}"]
     for b in report.blockers:
         reason = b.reason.value.replace("_", " ")

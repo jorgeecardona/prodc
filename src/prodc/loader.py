@@ -689,6 +689,7 @@ _FILE_SHAPE = _shape(
     ),
     goals=_shape("id text metric description target"),
     releases=_shape("id text needs shipped"),
+    milestones=_shape("id text needs shipped"),
     roles=_shape("id text"),
     principles=_shape(
         "id text scope revised_at implemented_in proofs",
@@ -729,15 +730,15 @@ def _unknown_keys(raw: object, shape: _Shape, where: str) -> list[str]:
 # Need fields 0.12 removes, with what to do instead. Each loads as before; a board that uses one
 # gets one line per field per run, not one per need.
 _DEPRECATED_NEED_FIELDS: dict[str, str] = {
-    "must": "every need is needed: put the order of work in releases: needs:",
-    "release": "list the need under releases: needs:, in the order to do it",
-    "tags": "use goal: or role:, or list the need under a release",
-    "importance": "put the order of work in releases: needs:",
-    "importance_set_at": "put the order of work in releases: needs:",
+    "must": "every need is needed: put the order of work in milestones: needs:",
+    "release": "list the need under milestones: needs:, in the order to do it",
+    "tags": "use goal: or role:, or list the need under a milestone",
+    "importance": "put the order of work in milestones: needs:",
+    "importance_set_at": "put the order of work in milestones: needs:",
     "contradicts": "withdraw one need out_of_scope citing the principle that decides",
     "terms": "define the word in the need text",
     "expects": "leave the need a HOLE until a proof exists",
-    "children": "flows are removed: list the needs under a release or goal instead",
+    "children": "flows are removed: list the needs under a milestone or goal instead",
     "seam": "flows are removed: give the end-to-end test its own need",
 }
 
@@ -832,7 +833,8 @@ def _load_file(path: Path, seen: dict[str, dict[str, Path]]) -> _Loaded:
     def _unique(kind: str, nid: str) -> None:
         prior = seen[kind].get(nid)
         if prior is not None:
-            raise LoaderError(f"duplicate {kind} id {nid!r} in {where} and {prior.name}")
+            noun = "milestone" if kind == "release" else kind
+            raise LoaderError(f"duplicate {noun} id {nid!r} in {where} and {prior.name}")
         # A need, role, principle and decision share one id space: a child may name any of them.
         if kind in _SHARED_ID_KINDS:
             for other in _SHARED_ID_KINDS:
@@ -851,8 +853,12 @@ def _load_file(path: Path, seen: dict[str, dict[str, Path]]) -> _Loaded:
         goal = _goal(raw, f"{where}.goals[{i}]")
         _unique("goal", goal.id)
         out.goals.append(goal)
-    for i, raw in enumerate(_as_list(tbl.get("releases"), f"{where}.releases")):
-        release = _release(raw, f"{where}.releases[{i}]")
+    # ``milestones:`` is another name for ``releases:``; one file uses one of them (PD-24)
+    if "milestones" in tbl and "releases" in tbl:
+        raise LoaderError(f"{where}: has both 'milestones:' and 'releases:'; keep one of them")
+    key = "milestones" if "milestones" in tbl else "releases"
+    for i, raw in enumerate(_as_list(tbl.get(key), f"{where}.{key}")):
+        release = _release(raw, f"{where}.{key}[{i}]")
         _unique("release", release.id)
         out.releases.append(release)
     for i, raw in enumerate(_as_list(tbl.get("roles"), f"{where}.roles")):
@@ -969,15 +975,15 @@ def _plan(releases: list[Release], needs: list[Need]) -> tuple[list[Release], li
     for rel in releases:
         for nid in rel.needs:
             if nid not in by_id:
-                raise LoaderError(f"release {rel.id!r}: needs {nid!r} is not a known need id")
+                raise LoaderError(f"milestone {rel.id!r}: needs {nid!r} is not a known need id")
             if nid in listed:
                 raise LoaderError(
-                    f"need {nid!r} is listed twice under releases: ({listed[nid]} and {rel.id})"
+                    f"need {nid!r} is listed twice under milestones: ({listed[nid]} and {rel.id})"
                 )
             own = by_id[nid].release
             if own is not None and own != rel.id:
                 raise LoaderError(
-                    f"need {nid!r}: its release: is {own!r}, but release {rel.id!r} lists it"
+                    f"need {nid!r}: its release: is {own!r}, but milestone {rel.id!r} lists it"
                 )
             listed[nid] = rel.id
     full = [

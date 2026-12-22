@@ -70,7 +70,7 @@ def test_plan_follows_the_order_in_each_release(
         ),
         (
             "releases: [{id: R1, text: t}, {id: R2, text: u, needs: [F-1]}]",
-            "its release: is 'R1', but release 'R2' lists it",
+            "its release: is 'R1', but milestone 'R2' lists it",
         ),
     ],
     ids=["unknown", "twice", "conflict"],

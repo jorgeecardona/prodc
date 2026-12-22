@@ -347,7 +347,7 @@ def _deprecated_toml(raw: dict[str, object]) -> tuple[str, ...]:
                 )
             )
     if "importance" in raw:
-        out.append(deprecation("[importance]", "put the order of work in releases: needs:"))
+        out.append(deprecation("[importance]", "put the order of work in milestones: needs:"))
     if "importance_revisit_days" in _as_dict(raw.get("lint", {}), "[lint]"):
         out.append(deprecation("[lint].importance_revisit_days", "delete it"))
     if "flows" in raw:

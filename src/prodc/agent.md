@@ -42,7 +42,7 @@ text tables.
 - **Say who reviewed.** `prodc attest` needs `--human` or `--ai`. Record your own review with
   `--ai`. Never use `--human`: only a person records a human review.
 - **A need has no priority.** Every need is needed. To say what to do first, add its id to the
-  `needs:` list of a release, in order. Do not write `must`, `importance` or `release` on a need.
+  `needs:` list of a milestone, in order. Do not write `must`, `importance` or `release` on a need.
 
 ## What goes in prodc, and what does not
 
@@ -62,11 +62,11 @@ Decide where a thing goes before you write it.
 - `prodc issue list` shows each issue with the needs it serves and their state.
 - `prodc issue close` warns "closed but unproven" when a linked need is not DELIVERED. Add or
   fix the proof; closing the issue does not deliver the need.
-- `prodc issue next` gives the issue to work on now. It walks the current release (the first
-  release with a need not DELIVERED) in `plan` order and picks a ready issue that cites a need.
+- `prodc issue next` gives the issue to work on now. It walks the current milestone (the first
+  milestone with a need not DELIVERED) in `plan` order and picks a ready issue that cites a need.
 - These are never picked: an issue with no need, an issue on a draft need (drafts are off the
   board), and a bug on a DELIVERED need whose proof passes. Make the proof fail first; a BROKEN
-  need is picked in any release.
+  need is picked in any milestone.
 - A bug that breaks a delivered need shows up on its own: the proof turns PENDING or BROKEN. Fix
   the code. Do not edit the need.
 - A bug that shows users cannot do something at all is a missing want. Write that as a need.
@@ -92,8 +92,8 @@ that view. A route that only redirects is not a screen: leave it out of the view
 Read first, then act, then check.
 
 1. **Read the board.** `prodc status` (add `--client <id>` to scope to one client). `prodc show <id>` prints one need as a citable answer. `prodc plan` ranks
-   the backlog: needs in the current release first (and any BROKEN need), then the order of the
-   `releases:` lists, then state, evidence strength and recurrence across clients.
+   the backlog: needs in the current milestone first (and any BROKEN need), then the order of the
+   `milestones:` lists, then state, evidence strength and recurrence across clients.
 2. **Before a conversation with a client**, run `prodc status --client <client>`: its opinions
    (no evidence) and HOLEs (no proof) are what to ask about.
 3. **When someone describes a want**, decide: is there real evidence? If a user said it, capture
@@ -123,7 +123,7 @@ Read first, then act, then check.
 | say why a source matters (not evidence) | add `--note "…"` to `capture`; never put your own words in `--quote` |
 | propose a proof for a HOLE | `prodc suggest <id> [--apply] [--dry-run]` |
 | decide against a need (won't-do) | `prodc withdraw <id> --reason "…" [--kind out_of_scope\|duplicate]` |
-| block a release | `prodc gate <release>` (`--strict` also needs tested and reviewed proofs) |
+| block a milestone | `prodc gate <milestone>` (`--strict` also needs tested and reviewed proofs) |
 | gate in CI | `prodc lint` (`--strict` also fails on warnings) |
 | file engineering work or a bug | `prodc issue file --title "…" --area <a> --body "…" --need <id>` |
 | close an issue | `prodc issue close <name> --fixed-in <sha>` (warns "closed but unproven" when its need is not DELIVERED) |
@@ -154,4 +154,4 @@ Every write command takes `--dry-run` (preview the diff without writing); the ne
 (`set`, `add`, `capture`, `attest`, `withdraw`) also take `--expect-sha <sha>` (optimistic lock:
 refuse the write if the file changed under you). Run `prodc <command> --help` before you first use a
 command for its exact flags, and read `docs/model.md` for the 8 nouns (Need, Source, Proof, Goal,
-Release, Role, Principle, Decision) and every field a need can carry. Proof locators are `<adapter>:<payload>`.
+Milestone, Role, Principle, Decision) and every field a need can carry. Proof locators are `<adapter>:<payload>`.

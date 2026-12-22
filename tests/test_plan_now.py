@@ -68,5 +68,5 @@ def test_plan_text_separates_now_from_later(
 ) -> None:
     assert main(["plan"]) == 0
     out = capsys.readouterr().out
-    assert "now: release R2 (second)" in out
+    assert "now: milestone R2 (second)" in out
     assert out.index("N-2") < out.index("---- later") < out.index("N-3")

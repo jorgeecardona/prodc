@@ -1108,7 +1108,7 @@ def release_warnings(results: list[NeedResult], releases: list[Release]) -> list
         if r.need.counts_toward_coverage and r.need.stage is Stage.COMMITTED
     }
     return [
-        (rel.id, "empty release: it lists no committed need")
+        (rel.id, "empty milestone: it lists no committed need")
         for rel in releases
         if rel.id not in used
     ]

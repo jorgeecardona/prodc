@@ -120,3 +120,10 @@ def test_every_tool_argv_parses_with_the_real_parser() -> None:
          "--quote", "q", "--locator", "l", "--role", "r"],
     ):  # fmt: skip
         parser.parse_args([*argv, "--json"])
+
+
+async def test_gate_takes_milestone_or_release(board: Path) -> None:
+    """(PD-24)"""
+    async with Client(build_server(board)) as c:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+    assert {"milestone", "release"} <= set(tools["gate"].input_schema["properties"])

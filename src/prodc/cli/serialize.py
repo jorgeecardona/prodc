@@ -101,6 +101,16 @@ def to_json(
     decisions: list[Decision] | None = None,
     research: bool = False,
 ) -> str:
+    milestones: list[dict[str, object]] = [
+        {
+            "id": rel.id,
+            "text": rel.text,
+            "coverage": round(rsum.coverage, 4),
+            "delivered": rsum.delivered,
+            "total": rsum.total,
+        }
+        for rel, rsum in rel_cov
+    ]
     payload = {
         "summary": {
             **_summary_payload(summary, orphan_map),
@@ -129,16 +139,8 @@ def to_json(
             }
             for h in hos
         ],
-        "releases": [
-            {
-                "id": rel.id,
-                "text": rel.text,
-                "coverage": round(rsum.coverage, 4),
-                "delivered": rsum.delivered,
-                "total": rsum.total,
-            }
-            for rel, rsum in rel_cov
-        ],
+        "releases": milestones,
+        "milestones": milestones,
         "recurrence": [
             {
                 "baseline": rec.baseline.id,
@@ -263,6 +265,7 @@ def gate_json(report: GateReport) -> str:
     return json.dumps(
         {
             "release": report.release.id,
+            "milestone": report.release.id,
             "passed": report.passed,
             "checked": report.checked,
             "blockers": [
@@ -270,6 +273,7 @@ def gate_json(report: GateReport) -> str:
                     "id": b.need.id,
                     "text": b.need.text,
                     "release": b.release,
+                    "milestone": b.release,
                     "state": b.state.value,
                     "reason": b.reason.value,
                 }
@@ -292,12 +296,12 @@ def plan_json(
     """The plan as JSON: the ranked rows, plus the current release (``null`` when none)."""
     ranked = rank(results, recurrence_counts, now)
     cited = issues or {}
+    now_milestone = {"id": current.id, "text": current.text} if current is not None else None
     return json.dumps(
         {
             "revisit": revisit,
-            "current_release": (
-                {"id": current.id, "text": current.text} if current is not None else None
-            ),
+            "current_release": now_milestone,
+            "current_milestone": now_milestone,
             "plan": [
                 {
                     "rank": i,
@@ -311,6 +315,7 @@ def plan_json(
                     "importance_is_guess": (r.need.importance is not None and r.need.is_opinion),
                     "goal": r.need.goal,
                     "release": r.need.release,
+                    "milestone": r.need.release,
                     "now": r.need.id in now,
                     "issues": list(cited.get(r.need.id, ())),
                 }

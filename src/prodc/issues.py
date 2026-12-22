@@ -237,9 +237,9 @@ def next_issues(
         if not by_need.get(r.need.id):
             without.append(r.need)
         where = (
-            f"in release {current.id}"
+            f"in milestone {current.id}"
             if r.need.release == current.id
-            else "in the now-set (BROKEN outside the current release)"
+            else "in the now-set (BROKEN outside the current milestone)"
         )
         why = f"{r.need.id} is rank {position} {where}: {r.state.value.upper()}, {warrant(r.need)}"
         for issue in found:

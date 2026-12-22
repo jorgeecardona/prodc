@@ -692,7 +692,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
     now = now_ids(results, releases)
     revisit = args.revisit is not None
     if revisit:
-        warn_deprecated("prodc plan --revisit", "put the order of work in releases: needs:")
+        warn_deprecated("prodc plan --revisit", "put the order of work in milestones: needs:")
         today = date.today()
         results = [r for r in results if importance_revisit_due(r.need, today, args.revisit)]
     if args.json:
@@ -717,7 +717,7 @@ def cmd_gate(args: argparse.Namespace) -> int:
     release = next((r for r in releases if r.id == args.release), None)
     if release is None:
         known = ", ".join(r.id for r in releases) or "none declared"
-        print(f"prodc: no release '{args.release}' (releases: {known})", file=sys.stderr)
+        print(f"prodc: no milestone '{args.release}' (milestones: {known})", file=sys.stderr)
         return 2
     # every need, drafts and triaged too: a listed need that is off the board still blocks
     results = resolve(list(model.needs), cfg.adapters, cfg.source_adapters)

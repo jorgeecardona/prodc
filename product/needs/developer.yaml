@@ -298,6 +298,13 @@ needs:
       observed_at: '2026-12-22'
       note: A person adds the primary source.
     goal: G-1
+    proofs:
+    - test:tests/test_milestone.py::test_the_gate_reads_a_milestone
+    - test:tests/test_milestone.py::test_status_and_plan_json_carry_both_keys
+    - test:tests/test_milestone.py::test_a_file_with_both_keys_is_a_load_error
+    - test:tests/test_milestone.py::test_the_release_key_still_loads
+    - test:tests/test_milestone.py::test_columns_take_both_words
+    - test:tests/test_mcp_server.py::test_gate_takes_milestone_or_release
 
 decisions:
   - id: DEC-1

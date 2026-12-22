@@ -134,7 +134,7 @@ def test_a_regressed_need_of_a_shipped_release_blocks(
         ("R2", (), "gate R2: blocked: 1 of 4 needs"),
         # BOTH-1 has two strict reasons and is counted once
         ("R2", ("--strict",), "gate R2: blocked: 3 of 4 needs"),
-        ("R3", (), "gate R3: blocked: 0 of 1 need, 1 regressed in a shipped release"),
+        ("R3", (), "gate R3: blocked: 0 of 1 need, 1 regressed in a shipped milestone"),
     ],
 )
 def test_the_first_line_counts_the_needs_that_block(

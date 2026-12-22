@@ -6,6 +6,9 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ### Added
 
+- `milestone` is another name for `release`: write `milestones:` in the YAML. `status --json`,
+  `plan --json`, `gate --json` and `issue next --json` carry both keys. `release` keeps working.
+  A file with both `milestones:` and `releases:` does not load.
 - A passing machine-checked proof counts as a need's evidence: mark the adapter
   `machine_checked = true`. `status` and `show` print `machine-checked`.
 - A research board (any need has `claim` or `answer`) shows questions answered, open and blocked

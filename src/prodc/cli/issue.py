@@ -90,7 +90,7 @@ def add_issue_parser(ip: argparse.ArgumentParser) -> None:
     cl.add_argument("--fixed-in", required=True, metavar="SHA", help="the sha on the mainline")
     cl.set_defaults(func=cmd_issue_close)
 
-    nx = sub("next", "the ready issue to work on next, from the current release")
+    nx = sub("next", "the ready issue to work on next, from the current milestone")
     nx.add_argument("--limit", type=int, default=5, help="most candidates to list (default 5)")
     nx.add_argument("--owner", default=None, help="also count issues this owner holds as ready")
     nx.set_defaults(func=cmd_issue_next)
@@ -371,10 +371,10 @@ def _candidate(c: Candidate) -> dict[str, Any]:
 def next_payload(nxt: Next) -> dict[str, Any]:
     """``prodc issue next --json``: the pick, the other candidates, and the skip reason."""
     rel = nxt.release
+    current = {"id": rel.id, "text": rel.text, "open_needs": nxt.open_needs} if rel else None
     return {
-        "release": (
-            {"id": rel.id, "text": rel.text, "open_needs": nxt.open_needs} if rel else None
-        ),
+        "release": current,
+        "milestone": current,
         "pick": _candidate(nxt.pick) if nxt.pick else None,
         "candidates": [_candidate(c) for c in nxt.candidates],
         "needs_without_issue": [n.id for n in nxt.needs_without_issue],
@@ -386,7 +386,7 @@ def _next_text(nxt: Next) -> str:
     lines: list[str] = []
     if nxt.release is not None:
         lines.append(
-            f"release {nxt.release.id} ({nxt.release.text}): {nxt.open_needs} open need(s)"
+            f"milestone {nxt.release.id} ({nxt.release.text}): {nxt.open_needs} open need(s)"
         )
     if nxt.pick is None:
         lines.append(f"no pick: {nxt.skip.value if nxt.skip else 'none'}")

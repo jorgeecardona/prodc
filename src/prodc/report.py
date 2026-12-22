@@ -260,7 +260,12 @@ def render_markdown(
         out.append("")
 
     if model.releases:
-        out += ["## Releases (ship order)", "", "| release | delivered | name |", "|---|---|---|"]
+        out += [
+            "## Milestones (ship order)",
+            "",
+            "| milestone | delivered | name |",
+            "|---|---|---|",
+        ]
         for rel, rsum in rel_cov:
             out.append(
                 f"| {rel.id} | {rsum.delivered}/{rsum.total} ({round(rsum.coverage * 100)}%) "

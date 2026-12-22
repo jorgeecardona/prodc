@@ -212,7 +212,7 @@ The Python modules are not a public API. Use the CLI, `--json` and the YAML file
   Code uses it through tools. Install with `uv add --dev 'prodc[mcp]'`. See
   [MCP server](https://cardona-oss.gitlab.io/prodc/mcp/).
 
-prodc also has goals, releases, roles, principles, and decisions
+prodc also has goals, milestones, roles, principles, and decisions
 ([model docs](https://cardona-oss.gitlab.io/prodc/model/)), and the commands `recurrence`,
 `suggest`, `views` and `review`. See the [docs](https://cardona-oss.gitlab.io/prodc/) for all of
 it.

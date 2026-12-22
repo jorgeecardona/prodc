@@ -122,16 +122,24 @@ def build_server(root: Path) -> MCPServer:
 
     @server.tool(annotations=_READ)
     def plan(include_drafts: bool = False, revisit_days: int | None = None) -> dict[str, Any]:
-        """What to work on next, ordered by the releases, then state and evidence."""
+        """What to work on next, ordered by the milestones, then state and evidence."""
         argv = ["plan"]
         _flag(argv, "include-drafts", include_drafts)
         _flag(argv, "revisit", revisit_days)
         return call(argv)
 
     @server.tool(annotations=_READ)
-    def gate(release: str, strict: bool = False) -> dict[str, Any]:
-        """Can this release ship? Exit code 1 means a need blocks it."""
-        argv = ["gate", release]
+    def gate(
+        milestone: str | None = None, strict: bool = False, release: str | None = None
+    ) -> dict[str, Any]:
+        """Can this milestone ship? Exit code 1 means a need blocks it.
+
+        ``release`` is another name for ``milestone``: pass one of the two.
+        """
+        name = milestone or release
+        if name is None or (milestone and release):
+            raise ValueError("pass one of milestone or release")
+        argv = ["gate", name]
         _flag(argv, "strict", strict)
         return call(argv)
 
@@ -288,7 +296,7 @@ def build_server(root: Path) -> MCPServer:
 
     @server.tool(annotations=_READ)
     def issue_next(owner: str | None = None, limit: int = 5) -> dict[str, Any]:
-        """The ready issue to work on next: walked from the top of the current release.
+        """The ready issue to work on next: walked from the top of the current milestone.
 
         ``pick`` is the issue to take; ``skip`` says why there is none (no-board, no-register,
         no-releases, all-delivered, no-linked-issue). ``owner`` also counts issues it holds.

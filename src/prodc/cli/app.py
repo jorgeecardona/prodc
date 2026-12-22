@@ -180,7 +180,7 @@ def build_parser() -> argparse.ArgumentParser:
     pl = sub.add_parser(
         "plan",
         parents=[config, json_out],
-        help="ranked backlog: release order, then state and evidence",
+        help="ranked backlog: milestone order, then state and evidence",
     )
     pl.add_argument(
         "--include-drafts", action="store_true", help="include draft (staged) needs (#60)"
@@ -197,9 +197,11 @@ def build_parser() -> argparse.ArgumentParser:
     gt = sub.add_parser(
         "gate",
         parents=[config, json_out],
-        help="exit 1 while a need of a release is not delivered",
+        help="exit 1 while a need of a milestone is not delivered",
     )
-    gt.add_argument("release", help="release id from releases:")
+    gt.add_argument(
+        "release", metavar="milestone", help="milestone id from milestones: or releases:"
+    )
     gt.add_argument(
         "--strict",
         action="store_true",
