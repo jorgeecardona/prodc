@@ -1,9 +1,10 @@
 ---
 title: "milestone: accept it as another name for release"
-status: open
+status: done
 area: model
 owner: null
 filed: 2026-12-22
+fixed_in: b99b91b
 needs:
   - PD-24
 scope: S
