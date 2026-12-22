@@ -282,6 +282,22 @@ needs:
     - test:tests/test_machine_checked.py::test_no_other_proof_is_evidence
     - test:tests/test_machine_checked.py::test_unreadable_results_file_is_not_evidence
     - test:tests/test_machine_checked.py::test_lint_status_and_show_name_the_machine_check
+  - id: PD-24
+    text: When the developer groups needs into a set that is hit when all of them are
+      delivered, they can call it a milestone, and the word release keeps working.
+    sources:
+    - kind: assumption
+      who: prodc-pm
+      date: '2026-12-22'
+    - kind: secondary
+      who: Jorge, relayed by the deskc pm (session neon-terminator-30ba6)
+      date: '2026-12-22'
+      quote: lets add the term milestone and lets try to model the whole system in a nice
+        way please
+      locator: cabildo message 27788
+      observed_at: '2026-12-22'
+      note: A person adds the primary source.
+    goal: G-1
 
 decisions:
   - id: DEC-1
