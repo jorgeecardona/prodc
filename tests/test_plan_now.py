@@ -21,19 +21,18 @@ _NEEDS = """
 releases:
   - id: R1
     text: first
+    needs: [N-1]
   - id: R2
     text: second
+    needs: [N-2]
 needs:
   - id: N-1
     text: shipped
-    release: R1
     proofs: ["acc:signed"]
   - id: N-2
     text: next up
-    release: R2
   - id: N-3
-    text: a must with no release
-    must: true
+    text: a need with no release
 """
 
 

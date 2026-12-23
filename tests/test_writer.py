@@ -36,10 +36,10 @@ def test_set_scalar_field_and_reload(tmp_path: Path) -> None:
     assert load(cfg).needs[0].text == "the owner can cancel"
 
 
-def test_set_must_coerces_bool(tmp_path: Path) -> None:
+def test_set_coerces_bool(tmp_path: Path) -> None:
     cfg = _proj(tmp_path, "needs:\n  - id: N-1\n    text: t\n")
-    set_field(cfg, "N-1", "must=true", expect_sha=None, dry_run=False)
-    assert load(cfg).needs[0].must is True
+    set_field(cfg, "N-1", "product=false", expect_sha=None, dry_run=False)
+    assert load(cfg).needs[0].product is False
 
 
 def test_set_appends_proof(tmp_path: Path) -> None:
@@ -177,28 +177,6 @@ def test_capture_bad_kind_rejected(tmp_path: Path) -> None:
         )
 
 
-def test_accept_appends_and_is_idempotent(tmp_path: Path) -> None:
-    from prodc.writer import accept
-
-    cfg = _proj(tmp_path, "needs:\n  - id: N-1\n    text: t\n")
-    accept(cfg, "N-1", who="jorge", date="2026-10-05", revoke=False, expect_sha=None, dry_run=False)
-    assert load(cfg).needs[0].proofs == ("accept:jorge@2026-10-05",)
-    accept(
-        cfg, "N-1", who="jorge", date="2026-10-05", revoke=False, expect_sha=None, dry_run=False
-    )  # again
-    assert load(cfg).needs[0].proofs == ("accept:jorge@2026-10-05",)  # no duplicate
-
-
-def test_accept_revoke_removes(tmp_path: Path) -> None:
-    from prodc.writer import accept
-
-    cfg = _proj(
-        tmp_path, "needs:\n  - id: N-1\n    text: t\n    proofs: [accept:jorge@2026-10-05]\n"
-    )
-    accept(cfg, "N-1", who="jorge", date="2026-10-05", revoke=True, expect_sha=None, dry_run=False)
-    assert load(cfg).needs[0].proofs == ()
-
-
 def test_attest_ai_records_model_verdict_comment(tmp_path: Path) -> None:
     from prodc.model import AttestationKind
     from prodc.writer import attest
@@ -273,41 +251,6 @@ def test_delete_need_removes_the_block_keeping_others(tmp_path: Path) -> None:
     text = _a_yaml(cfg)
     assert {n.id for n in load(cfg).needs} == {"N-2"}
     assert "# keep me" in text  # header comment survives the splice
-
-
-def test_children_append_stepped_edge(tmp_path: Path) -> None:
-    # #90: `children+=id@step` appends a {id, step} edge; a bare id stays a plain string.
-    body = (
-        "needs:\n"
-        "  - id: F-1\n    text: a flow\n    children: [N-2]\n"
-        "  - id: N-2\n    text: step two\n    proofs: ['x:1']\n"
-        "  - id: N-3\n    text: step three\n    proofs: ['x:2']\n"
-    )
-    cfg = _proj(tmp_path, body)
-    set_field(cfg, "F-1", "children+=N-3@conclude", expect_sha=None, dry_run=False)
-    flow = next(n for n in load(cfg).needs if n.id == "F-1")
-    assert [(c.id, c.step) for c in flow.children] == [("N-2", None), ("N-3", "conclude")]
-
-
-def test_children_append_bare_id(tmp_path: Path) -> None:
-    body = (
-        "needs:\n"
-        "  - id: F-1\n    text: a flow\n    children: [N-2]\n"
-        "  - id: N-2\n    text: step two\n    proofs: ['x:1']\n"
-        "  - id: N-3\n    text: step three\n    proofs: ['x:2']\n"
-    )
-    cfg = _proj(tmp_path, body)
-    set_field(cfg, "F-1", "children+=N-3", expect_sha=None, dry_run=False)
-    flow = next(n for n in load(cfg).needs if n.id == "F-1")
-    assert [(c.id, c.step) for c in flow.children] == [("N-2", None), ("N-3", None)]
-
-
-def test_tags_append(tmp_path: Path) -> None:
-    # #80: tags are a plain string list; `tags+=X` appends like proofs.
-    cfg = _proj(tmp_path, "needs:\n  - id: N-1\n    text: a need\n    tags: [search]\n")
-    set_field(cfg, "N-1", "tags+=onboarding", expect_sha=None, dry_run=False)
-    need = next(n for n in load(cfg).needs if n.id == "N-1")
-    assert need.tags == ("search", "onboarding")
 
 
 def test_delete_need_unknown_id_rejected(tmp_path: Path) -> None:

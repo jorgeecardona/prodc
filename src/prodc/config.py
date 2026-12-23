@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import re
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -17,27 +18,20 @@ from .adapters import (
     CitationAdapter,
     CommandProof,
     CommandSource,
-    CoverageAdapter,
     EvalGateAdapter,
     External,
-    FieldAdapter,
     FilesAdapter,
     FrontmatterAdapter,
     GherkinAdapter,
-    GitLabSource,
     OutcomeAdapter,
     PlaywrightAdapter,
-    PrototypeAdapter,
     PytestAdapter,
     SourceAdapter,
     StorybookAdapter,
     ViewsAdapter,
     VitestAdapter,
 )
-from .callbacks import Callback
 from .catalog import PACKS as CATALOG_PACKS
-from .deprecation import deprecation
-from .model import NeedState
 
 
 class ConfigError(Exception):
@@ -68,49 +62,6 @@ def _hook_command(tbl: dict[str, object], where: str) -> tuple[list[str], float]
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
         raise ConfigError(f"{where}.timeout must be a positive number of seconds")
     return command, float(timeout)
-
-
-def _state_filter(tbl: dict[str, object], key: str, where: str) -> frozenset[str]:
-    """A ``from``/``to`` transition filter: a list of valid need-state names (empty = any)."""
-    vals = _as_str_list(tbl.get(key, []), f"{where}.{key}")
-    valid = {s.value for s in NeedState}
-    bad = [v for v in vals if v not in valid]
-    if bad:
-        raise ConfigError(
-            f"{where}.{key}: unknown state(s) {', '.join(bad)} (one of {', '.join(sorted(valid))})"
-        )
-    return frozenset(vals)
-
-
-def _callbacks(raw: dict[str, object]) -> tuple[tuple[Callback, ...], str]:
-    """Parse ``[callbacks]``: the state ledger path and the ``[[callbacks.hooks]]`` list (#71)."""
-    cb_tbl = _as_dict(raw.get("callbacks", {}), "[callbacks]")
-    state_file = cb_tbl.get("state_file", ".prodc/state.json")
-    if not isinstance(state_file, str):
-        raise ConfigError("[callbacks].state_file must be a string")
-    hooks_raw = cb_tbl.get("hooks", [])
-    if not isinstance(hooks_raw, list):
-        raise ConfigError("[callbacks.hooks] must be a list of tables")
-    out: list[Callback] = []
-    for i, h in enumerate(cast("list[object]", hooks_raw)):
-        where = f"[[callbacks.hooks]][{i}]"
-        tbl = _as_dict(h, where)
-        event = tbl.get("on")
-        if event != "state_change":
-            raise ConfigError(
-                f"{where}.on must be 'state_change' (the only event supported), not {event!r}"
-            )
-        command, timeout = _hook_command(tbl, where)
-        out.append(
-            Callback(
-                event="state_change",
-                command=tuple(command),
-                timeout=timeout,
-                on_from=_state_filter(tbl, "from", where),
-                on_to=_state_filter(tbl, "to", where),
-            )
-        )
-    return tuple(out), state_file
 
 
 @dataclass(frozen=True)
@@ -186,10 +137,7 @@ _PROOF_BUILDERS: dict[str, Callable[[_Spec], Adapter]] = {
     "playwright": _playwright,
     "files": lambda c: FilesAdapter(root=_sub_root(c)),
     "accept": lambda c: AcceptAdapter(),
-    "prototype": lambda c: PrototypeAdapter(),
     "citation": lambda c: CitationAdapter(),
-    "coverage": lambda c: CoverageAdapter(root=_sub_root(c), catalog=_str_field(c, "catalog", "")),
-    "field": lambda c: FieldAdapter(root=_sub_root(c), schema=_str_field(c, "schema", "")),
     "external": lambda c: OutcomeAdapter(root=_sub_root(c), results=_need_results(c, "external")),
     "evalgate": lambda c: EvalGateAdapter(root=_sub_root(c), results=_need_results(c, "evalgate")),
     "command": _command_proof,
@@ -204,21 +152,6 @@ _PROOF_BUILDERS: dict[str, Callable[[_Spec], Adapter]] = {
 }
 
 
-def _gitlab_source(c: _Spec) -> SourceAdapter:
-    for key, default in (
-        ("base_url", "https://gitlab.com"),
-        ("project", ""),
-        ("token_env", "GITLAB_TOKEN"),
-    ):
-        if not isinstance(c.tbl.get(key, default), str):
-            raise ConfigError(f"[sources.{c.name}].{key} must be a string")
-    return GitLabSource(
-        base_url=_str_field(c, "base_url", "https://gitlab.com"),
-        project=_str_field(c, "project", ""),
-        token_env=_str_field(c, "token_env", "GITLAB_TOKEN"),
-    )
-
-
 def _command_source(c: _Spec) -> SourceAdapter:
     command, timeout = _hook_command(c.tbl, f"[sources.{c.name}]")
     return CommandSource(root=c.root, command=command, timeout=timeout)
@@ -228,7 +161,6 @@ _SOURCE_BUILDERS: dict[str, Callable[[_Spec], SourceAdapter]] = {
     "frontmatter": lambda c: FrontmatterAdapter(
         root=c.root, paths=_as_str_list(c.tbl.get("paths", []), f"[sources.{c.name}].paths")
     ),
-    "gitlab": _gitlab_source,
     "command": _command_source,
 }
 
@@ -252,17 +184,13 @@ _PROOF_KEYS = frozenset(
         "machine_checked",
     ]
 )
-_SOURCE_KEYS = frozenset(
-    ["kind", "paths", "base_url", "project", "token_env", "command", "timeout"]
-)
-_HOOK_KEYS = frozenset({"on", "command", "timeout", "from", "to"})
+_SOURCE_KEYS = frozenset(["kind", "paths", "command", "timeout"])
 _TABLE_KEYS: dict[str, frozenset[str]] = {
-    "prodc": frozenset({"files", "needs", "issues", "name", "profile"}),
+    "prodc": frozenset({"files", "needs", "issues", "name"}),
     "lint": frozenset(
         {
             "duplicate_threshold",
             "stale_after_days",
-            "importance_revisit_days",
             "draft_max_age_days",
             "unjustified_views",
             "unjustified_stories",
@@ -271,11 +199,8 @@ _TABLE_KEYS: dict[str, frozenset[str]] = {
             "missing_catalog_principles",
         }
     ),
-    "importance": frozenset({"levels"}),
     "add": frozenset({"default_draft"}),
-    "callbacks": frozenset({"state_file", "hooks"}),
     "principles": frozenset({"scopes", "packs"}),
-    "flows": frozenset({"steps"}),
     "visual": frozenset({"judges"}),
 }
 _TOP_KEYS = frozenset(_TABLE_KEYS) | {"proofs", "sources"}
@@ -319,42 +244,79 @@ def _is_machine_checked(name: str, tbl: dict[str, object]) -> bool:
     return mark
 
 
-_DEPRECATED_PROOF_KINDS: dict[str, str] = {
+_REMOVED_PROOF_KINDS: dict[str, str] = {
     "coverage": "use a test that checks the catalog (pytest, vitest)",
     "field": "use a test that checks the schema (pytest, vitest)",
     "prototype": "use accept:<who>@<date> after a person tried it",
 }
 
 
-def _deprecated_toml(raw: dict[str, object]) -> tuple[str, ...]:
-    """The deprecation lines for ``prodc.toml`` settings that 0.12 removes."""
-    out: list[str] = []
+def _line_of(lines: list[str], table: str, key: str | None = None) -> int:
+    """The 1-based line of ``[table]``, or of ``key`` inside it; 1 when neither is spelled so."""
+    header = re.compile(rf"^\s*\[\[?\s*{re.escape(table)}(\.[^\]]*)?\s*\]")
+    inside = False
+    for number, line in enumerate(lines, 1):
+        if header.match(line):
+            if key is None:
+                return number
+            inside = True
+        elif line.lstrip().startswith("["):
+            inside = False
+        elif inside and key is not None and re.match(rf"^\s*{re.escape(key)}\s*=", line):
+            return number
+    return 1
+
+
+def _refuse_removed(path: Path, raw: dict[str, object]) -> None:
+    """Refuse a ``prodc.toml`` that sets something 0.12 removed, naming every line to delete.
+
+    Raises:
+        ConfigError: one line per removed key, table or kind, with file and line.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    found: list[tuple[int, str, str]] = []
     if "profile" in _as_dict(raw.get("prodc", {}), "[prodc]"):
-        out.append(deprecation("[prodc].profile", "delete it: a research board needs no profile"))
-    for name, body in _as_dict(raw.get("proofs", {}), "[proofs]").items():
-        kind = cast("dict[str, object]", body).get("kind") if isinstance(body, dict) else None
-        if kind in _DEPRECATED_PROOF_KINDS:
-            out.append(
-                deprecation(f'[proofs.{name}] kind = "{kind}"', _DEPRECATED_PROOF_KINDS[str(kind)])
+        found.append(
+            (
+                _line_of(lines, "prodc", "profile"),
+                "[prodc].profile",
+                "delete this line (a research board needs no profile)",
             )
-    sources = _as_dict(raw.get("sources", {}), "[sources]")
-    for name, body in sources.items():
-        if isinstance(body, dict) and cast("dict[str, object]", body).get("kind") == "gitlab":
-            out.append(
-                deprecation(
-                    f'[sources.{name}] kind = "gitlab"',
-                    "cite the ticket URL as a secondary source locator",
+        )
+    for table, removed in (("proofs", _REMOVED_PROOF_KINDS), ("sources", {"gitlab": ""})):
+        for name, body in _as_dict(raw.get(table, {}), f"[{table}]").items():
+            kind = cast("dict[str, object]", body).get("kind") if isinstance(body, dict) else None
+            if isinstance(kind, str) and kind in removed:
+                instead = removed[kind] or "cite the ticket URL as a secondary source locator"
+                found.append(
+                    (
+                        _line_of(lines, f"{table}.{name}"),
+                        f'[{table}.{name}] kind = "{kind}"',
+                        f"delete this table ({instead})",
+                    )
                 )
-            )
-    if "importance" in raw:
-        out.append(deprecation("[importance]", "put the order of work in milestones: needs:"))
+    for table, todo in (
+        ("importance", "delete this table (put the order of work in milestones: needs:)"),
+        ("flows", "delete this table (flows are removed)"),
+        ("callbacks", "delete this table (run your own script on `prodc status --json`)"),
+    ):
+        if table in raw:
+            found.append((_line_of(lines, table), f"[{table}]", todo))
     if "importance_revisit_days" in _as_dict(raw.get("lint", {}), "[lint]"):
-        out.append(deprecation("[lint].importance_revisit_days", "delete it"))
-    if "flows" in raw:
-        out.append(deprecation("[flows].steps", "flows are removed: delete the [flows] table"))
-    if "callbacks" in raw:
-        out.append(deprecation("[callbacks]", "run your own script on `prodc status --json`"))
-    return tuple(out)
+        found.append(
+            (
+                _line_of(lines, "lint", "importance_revisit_days"),
+                "[lint].importance_revisit_days",
+                "delete this line",
+            )
+        )
+    if found:
+        raise ConfigError(
+            "\n".join(
+                f"{path}:{line}: {thing} was removed in 0.12; {todo}"
+                for line, thing, todo in sorted(found)
+            )
+        )
 
 
 def _unknown_toml_keys(raw: dict[str, object]) -> tuple[str, ...]:
@@ -370,10 +332,6 @@ def _unknown_toml_keys(raw: dict[str, object]) -> tuple[str, ...]:
         for name, body in _as_dict(raw.get(table, {}), f"[{table}]").items():
             where = f"[{table}.{name}]"
             out += _unknown_in(_as_dict(body, where), known, where)
-    hooks = _as_dict(raw.get("callbacks", {}), "[callbacks]").get("hooks", [])
-    for i, hook in enumerate(cast("list[object]", hooks)):
-        where = f"[[callbacks.hooks]][{i}]"
-        out += _unknown_in(_as_dict(hook, where), _HOOK_KEYS, where)
     return tuple(out)
 
 
@@ -389,41 +347,23 @@ class Config:
     source_adapters: dict[str, SourceAdapter] = field(default_factory=dict[str, SourceAdapter])
     duplicate_threshold: float = 0.8  # [lint].duplicate_threshold: dupe score to flag (#55)
     stale_after_days: int | None = None  # [lint].stale_after_days: flag older evidence (#58)
-    importance_levels: dict[int, tuple[str, str]] = field(
-        default_factory=dict[int, tuple[str, str]]
-    )  # [importance].levels: ordinal → (label, meaning); empty = no rubric declared (#59)
-    importance_revisit_days: int | None = None  # [lint].importance_revisit_days (#59)
     draft_max_age_days: int | None = None  # [lint].draft_max_age_days: flag stale drafts (#60)
     unjustified_views: str | None = None  # [lint].unjustified_views: "warn" | "error" (#108)
     unjustified_stories: str | None = None  # [lint].unjustified_stories: "warn" | "error"
     link_without_why: str | None = None  # [lint].link_without_why: "warn" | "error" (#104)
     ai_attestation: str = "warns"  # [lint].ai_attestation: "counts" | "warns" (#87)
     default_draft: bool = False  # [add].default_draft: ``add`` stages as draft by default (#60)
-    callbacks: tuple[Callback, ...] = ()  # [[callbacks.hooks]]: lifecycle callbacks (#71)
-    callback_state_file: str = ".prodc/state.json"  # [callbacks].state_file: the state ledger
     principle_scopes: tuple[str, ...] = ("product",)  # [principles].scopes: allowed scopes (#88)
     principle_packs: tuple[str, ...] = ()  # [principles].packs: catalog packs to lint against
     missing_catalog_principles: str = "warn"  # [lint].missing_catalog_principles: warn|error|off
     visual_judges: tuple[str, ...] = ()  # [visual].judges: whose look verdicts count (PD-17)
-    flow_steps: tuple[str, ...] = ()  # [flows].steps: ordered step vocab; () = undeclared (#90)
     notices: tuple[str, ...] = ()  # unknown prodc.toml keys: printed on reads, fail lint
-    # Settings 0.11 still reads and 0.12 removes: printed once per run, a lint warning, never fatal.
-    deprecations: tuple[str, ...] = ()
     name: str = ""  # [prodc].name: the board's name; "" means the directory's name (#125)
 
     @property
     def board_name(self) -> str:
         """The name status, portfolio and reports show: ``[prodc].name``, else the directory (#125)."""
         return self.name or self.root.name
-
-    @property
-    def terminal_step(self) -> str | None:
-        """The step that ends a journey: the last declared step, or None when no vocab (#90).
-
-        The single definition of 'terminal': status/lint read it here, never recompute
-        ``flow_steps[-1]`` elsewhere. Order in ``[flows].steps`` *is* the journey.
-        """
-        return self.flow_steps[-1] if self.flow_steps else None
 
     def prodc_files(self) -> list[Path]:
         """Every file matched by the configured globs, each once, in glob-then-name order.
@@ -440,40 +380,12 @@ class Config:
                     out.append(path)
         return out
 
-    def importance_label(self, level: int | None) -> str | None:
-        """The declared label for an importance level, or None if unset/undeclared (#59)."""
-        if level is None:
-            return None
-        pair = self.importance_levels.get(level)
-        return pair[0] if pair else None
-
-    def resolve_importance(self, value: str) -> int:
-        """Map a CLI importance value (a number or a declared label) to a valid level (#59).
-
-        With a rubric declared, the value must be one of its levels (by number or label); without
-        one, any integer is accepted so the bare ordinal keeps working. Raises on anything else.
-        """
-        raw = value.strip()
-        if self.importance_levels:
-            for level, (label, _meaning) in self.importance_levels.items():
-                if raw == str(level) or raw.lower() == label.lower():
-                    return level
-            allowed = ", ".join(
-                f"{n}={lbl}" for n, (lbl, _m) in sorted(self.importance_levels.items())
-            )
-            raise ConfigError(f"importance {raw!r} is not on the scale ({allowed})")
-        try:
-            return int(raw)
-        except ValueError:
-            raise ConfigError(
-                f"importance {raw!r} is not an integer (no rubric declared)"
-            ) from None
-
     @classmethod
     def load(cls, path: Path) -> Config:
         root = path.resolve().parent  # resolve so root.name is the dir, not "" for a bare file
         raw = _as_dict(tomllib.loads(path.read_text(encoding="utf-8")), "prodc.toml")
 
+        _refuse_removed(path, raw)
         prodc_tbl = _as_dict(raw.get("prodc", {}), "[prodc]")
         # `files` is the neutral name (#95); `needs` stays as an alias and the two are merged, so
         # an existing config keeps working and a repo can split decisions/roles into their own
@@ -534,11 +446,6 @@ class Config:
             not isinstance(stale, int) or isinstance(stale, bool) or stale < 1
         ):
             raise ConfigError("[lint].stale_after_days must be a positive integer")
-        revisit = lint_tbl.get("importance_revisit_days")
-        if revisit is not None and (
-            not isinstance(revisit, int) or isinstance(revisit, bool) or revisit < 1
-        ):
-            raise ConfigError("[lint].importance_revisit_days must be a positive integer")
         draft_max_age = lint_tbl.get("draft_max_age_days")
         if draft_max_age is not None and (
             not isinstance(draft_max_age, int)
@@ -558,29 +465,10 @@ class Config:
         if ai_attestation not in ("counts", "warns"):
             raise ConfigError('[lint].ai_attestation must be "counts" or "warns"')
 
-        importance_levels: dict[int, tuple[str, str]] = {}
-        imp_tbl = _as_dict(raw.get("importance", {}), "[importance]")
-        rows = imp_tbl.get("levels", [])
-        if not isinstance(rows, list):
-            raise ConfigError("[importance].levels must be a list of [number, label, meaning]")
-        for i, row in enumerate(cast("list[object]", rows)):
-            if (
-                not isinstance(row, list)
-                or len(cast("list[object]", row)) != 3
-                or not isinstance(row[0], int)
-                or isinstance(row[0], bool)
-                or not isinstance(row[1], str)
-                or not isinstance(row[2], str)
-            ):
-                raise ConfigError(f"[importance].levels[{i}] must be [number, label, meaning]")
-            importance_levels[row[0]] = (row[1], row[2])
-
         add_tbl = _as_dict(raw.get("add", {}), "[add]")
         default_draft = add_tbl.get("default_draft", False)
         if not isinstance(default_draft, bool):
             raise ConfigError("[add].default_draft must be true or false")
-
-        callbacks, callback_state_file = _callbacks(raw)
 
         principles_tbl = _as_dict(raw.get("principles", {}), "[principles]")
         if "scopes" in principles_tbl:
@@ -603,17 +491,6 @@ class Config:
         visual_tbl = _as_dict(raw.get("visual", {}), "[visual]")
         judges = _as_str_list(visual_tbl.get("judges", []), "[visual].judges")
 
-        flows_tbl = _as_dict(raw.get("flows", {}), "[flows]")
-        if "steps" in flows_tbl:
-            steps = _as_str_list(flows_tbl["steps"], "[flows].steps")
-            if not steps:
-                raise ConfigError("[flows].steps must list at least one step")
-            if len(set(steps)) != len(steps):
-                raise ConfigError("[flows].steps must not repeat a step (order is its rank)")
-            flow_steps = tuple(steps)
-        else:
-            flow_steps = ()
-
         return cls(
             root=root,
             file_globs=file_globs,
@@ -623,22 +500,16 @@ class Config:
             source_adapters=source_adapters,
             duplicate_threshold=float(dup),
             stale_after_days=stale,
-            importance_levels=importance_levels,
-            importance_revisit_days=revisit,
             draft_max_age_days=draft_max_age,
             unjustified_views=lint_levels["unjustified_views"],
             unjustified_stories=lint_levels["unjustified_stories"],
             link_without_why=lint_levels["link_without_why"],
             ai_attestation=ai_attestation,
             default_draft=default_draft,
-            callbacks=callbacks,
-            callback_state_file=callback_state_file,
             principle_scopes=principle_scopes,
             principle_packs=principle_packs,
             missing_catalog_principles=missing_catalog_level,
             visual_judges=tuple(judges),
-            flow_steps=flow_steps,
             notices=_unknown_toml_keys(raw) + _unknown_packs(principle_packs),
-            deprecations=_deprecated_toml(raw),
             name=board_name.strip(),
         )

@@ -75,17 +75,3 @@ def test_status_shows_the_same_per_need_warning_as_lint(
     capsys.readouterr()
     main(["status", "--config", str(tmp_path / "prodc.toml")])
     assert "DELIVERED on declared proofs only" in capsys.readouterr().out  # (#81)
-
-
-def test_a_flow_of_declared_only_steps_warns(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    flow = (
-        "    children:\n      - id: R-2\n"
-        "  - id: R-2\n    text: When asked, the roaster can open the queue\n"
-        '    proofs: ["accept:jorge@2026-10-26"]\n'
-    )
-    code = _lint(tmp_path, flow)
-    out = capsys.readouterr().out
-    assert "R-1: DELIVERED on declared proofs only" in out  # the flow, not only R-2
-    assert code == 1

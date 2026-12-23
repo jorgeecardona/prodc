@@ -9,7 +9,6 @@ from prodc.adapters import FrontmatterAdapter, ProofResult, SourceAdapter
 from prodc.model import (
     Attestation,
     AttestationKind,
-    Child,
     Need,
     NeedState,
     ProofState,
@@ -76,19 +75,6 @@ def test_unresolvable_locator_is_broken() -> None:
     need = Need(id="A-1", text="a need", proofs=("web:x#y",))
     (r,) = resolve([need], {})
     assert r.state is NeedState.BROKEN
-
-
-def test_flow_aggregates_two_of_three() -> None:
-    children = (
-        Need(id="C-1", text="one", proofs=("web:1",)),
-        Need(id="C-2", text="two", proofs=("web:2",)),
-        Need(id="C-3", text="three", proofs=()),  # a HOLE
-    )
-    flow = Need(id="F-1", text="a flow", children=(Child("C-1"), Child("C-2"), Child("C-3")))
-    results = {r.need.id: r for r in resolve([flow, *children], {"web": _delivered()})}
-    flow_result = results["F-1"]
-    assert flow_result.state is NeedState.PENDING  # not all delivered → pending
-    assert flow_result.delivered == 2 and flow_result.total == 3
 
 
 def test_solution_verb_warns() -> None:
@@ -163,23 +149,20 @@ def test_recurrence_sorted_most_shared_first() -> None:
     assert [r.baseline.id for r in recs] == ["B", "A"]  # B shared by 2, A by 1
 
 
-def test_rank_orders_by_state_then_evidence_then_importance() -> None:
+def test_rank_orders_by_state_then_evidence() -> None:
     from prodc.status import rank
 
     interview = Source(kind=SourceKind.PRIMARY, who="Ana", quote="q", date="2026-01-01")
     internal = Source(kind=SourceKind.ASSUMPTION, date="2026-01-01")
     needs = [
         Need(id="D-1", text="delivered", proofs=("x:1",)),  # lowest priority
-        Need(id="A-must", text="hole, flagged must", must=True),  # the flag changes nothing
+        Need(id="A-must", text="hole, flagged must"),  # the flag changes nothing
         Need(id="H-interview", text="hole w interview", sources=(interview,)),
         Need(id="H-internal", text="hole w internal", sources=(internal,)),
-        Need(id="H-imp", text="hole w internal high imp", sources=(internal,), importance=3),
     ]
     ranked = rank(resolve(needs, {"x": _delivered()}))
     order = [r.need.id for r in ranked]
     assert order.index("H-interview") < order.index("H-internal")  # interview outranks internal
-    # within internal-backed HOLEs, higher importance comes first
-    assert order.index("H-imp") < order.index("H-internal")
     assert order.index("H-internal") < order.index("A-must")  # no evidence ranks after evidence
     assert order[-1] == "D-1"  # delivered last
 
@@ -260,21 +243,6 @@ def test_release_report_in_ship_order() -> None:
     assert rep[0][1].delivered == 1 and rep[1][1].delivered == 0
 
 
-def test_coverage_counts_leaves_not_flow_parents() -> None:
-    # a flow (parent with children) must not be double-counted in coverage (#43)
-    from prodc.status import summarize
-
-    needs = [
-        Need(id="F-1", text="roast day flow", children=(Child("L-1"), Child("L-2"))),
-        Need(id="L-1", text="step one", proofs=("x:1",)),
-        Need(id="L-2", text="step two", proofs=("x:1",)),
-    ]
-    results = resolve(needs, {"x": _delivered()})
-    s = summarize(results)
-    assert s.total == 2 and s.delivered == 2  # the 2 leaves only, not 3 (flow excluded)
-    assert s.coverage == 1.0
-
-
 def test_rank_recurrence_lifts_shared_baseline() -> None:
     from prodc.status import rank
 
@@ -323,24 +291,6 @@ def test_non_product_need_excluded_from_coverage() -> None:
     assert s.hole == 0  # the non-product need is not a HOLE in the denominator
 
 
-def test_flow_orphan_warning() -> None:
-    from prodc.status import flow_orphan_warnings
-
-    needs = [
-        Need(id="F-1", text="a flow", children=(Child("L-1"),)),
-        Need(id="L-1", text="in the flow"),
-        Need(id="L-2", text="in no flow"),
-    ]
-    assert flow_orphan_warnings(needs) == {"L-2"}  # L-1 is in F-1; L-2 belongs to no flow
-
-
-def test_flow_orphan_silent_without_flows() -> None:
-    from prodc.status import flow_orphan_warnings
-
-    needs = [Need(id="A", text="a"), Need(id="B", text="b")]
-    assert flow_orphan_warnings(needs) == set()  # no flows → no seam to miss
-
-
 def test_ai_attestation_is_middle_rung_warning() -> None:
 
     ai = Need(
@@ -384,36 +334,3 @@ def test_non_pass_verdict_does_not_read_as_green() -> None:
     by_id = {r.need.id: r for r in resolve([failed, unspecified], {"x": _delivered()})}
     assert any("did not pass (fail)" in w for w in by_id["N-1"].warnings)
     assert any("did not pass (no verdict)" in w for w in by_id["N-2"].warnings)
-
-
-def test_flow_seam_proof_gates_delivered() -> None:
-    # all children delivered but the seam proof pending → flow is PENDING, not DELIVERED (#44)
-    from prodc.adapters import Adapter
-
-    flow = Need(
-        id="F-1", text="roast day", children=(Child("L-1"), Child("L-2")), seam=("web:seam#E2E",)
-    )
-    children = [
-        Need(id="L-1", text="a", proofs=("x:1",)),
-        Need(id="L-2", text="b", proofs=("x:1",)),
-    ]
-    adapters: dict[str, Adapter] = {
-        "x": _delivered(),
-        "web": StubAdapter(ProofResult(ProofState.PENDING, False, "not green")),
-    }
-    by_id = {r.need.id: r for r in resolve([flow, *children], adapters)}
-    assert by_id["F-1"].state is NeedState.PENDING  # seam not green holds the flow back
-
-
-def test_flow_seam_green_delivers() -> None:
-    flow = Need(id="F-1", text="roast day", children=(Child("L-1"),), seam=("web:seam#E2E",))
-    child = Need(id="L-1", text="a", proofs=("x:1",))
-    by_id = {r.need.id: r for r in resolve([flow, child], {"x": _delivered(), "web": _delivered()})}
-    assert by_id["F-1"].state is NeedState.DELIVERED
-
-
-def test_flow_seam_broken_breaks_flow() -> None:
-    flow = Need(id="F-1", text="roast day", children=(Child("L-1"),), seam=("nope:x",))
-    child = Need(id="L-1", text="a", proofs=("x:1",))
-    by_id = {r.need.id: r for r in resolve([flow, child], {"x": _delivered()})}
-    assert by_id["F-1"].state is NeedState.BROKEN  # no 'nope' adapter → seam BROKEN

@@ -17,7 +17,6 @@ from prodc.adapters import Adapter, ProofResult
 from prodc.model import (
     Attestation,
     AttestationKind,
-    Child,
     Confidence,
     Decision,
     Goal,
@@ -139,98 +138,6 @@ LEAF_MODEL = Model(
         "no-green-without-proof": _leaf_no_green_without_proof,
         "hole-iff-no-proof": _leaf_hole_iff_no_proof,
         "broken-surfaces": _leaf_broken_surfaces,
-    },
-)
-
-
-# --- flow roll-up --------------------------------------------------------------------
-N_CHILDREN = 2
-N_SEAM = 1
-CHILD_STATES = ("hole", "pending", "delivered", "broken", "unresolved")
-SEAM_STATES = ("none", "pending", "delivered", "broken", "unresolved")
-
-
-@dataclass(frozen=True)
-class Flow:
-    children: tuple[str, ...]  # each child's NeedState value
-    seam: tuple[str, ...]  # each seam proof's ProofState value, or "none" = absent
-
-
-def _child_need(cid: str, state: str) -> Need:
-    proofs = () if state == "hole" else (f"stub:{state}",)
-    return Need(id=cid, text="c", proofs=proofs)
-
-
-def flow_state(f: Flow) -> NeedState:
-    """The NeedState prodc's real aggregate gives this set of children + seam."""
-    children = [_child_need(f"c{i}", s) for i, s in enumerate(f.children)]
-    seam = tuple(f"stub:{s}" for s in f.seam if s != "none")
-    flow = Need(id="flow", text="f", children=tuple(Child(c.id) for c in children), seam=seam)
-    return Resolver([flow, *children], _ADAPTERS).resolve("flow").state
-
-
-def _set(seq: tuple[str, ...], i: int, to: str) -> tuple[str, ...]:
-    return (*seq[:i], to, *seq[i + 1 :])
-
-
-def _flow_actions() -> list[Action[Flow]]:
-    out: list[Action[Flow]] = []
-    for i in range(N_CHILDREN):
-        for st in CHILD_STATES:
-            out.append(
-                Action(
-                    f"child{i}={st}",
-                    lambda s, i=i, st=st: s.children[i] != st,
-                    lambda s, i=i, st=st: replace(s, children=_set(s.children, i, st)),
-                )
-            )
-    for i in range(N_SEAM):
-        for st in SEAM_STATES:
-            out.append(
-                Action(
-                    f"seam{i}={st}",
-                    lambda s, i=i, st=st: s.seam[i] != st,
-                    lambda s, i=i, st=st: replace(s, seam=_set(s.seam, i, st)),
-                )
-            )
-    return out
-
-
-def _flow_broken_propagates(s: Flow) -> bool:
-    """Any BROKEN child or seam -> the flow is BROKEN. A break is never hidden upward."""
-    if any(c == "broken" for c in s.children) or any(x == "broken" for x in s.seam):
-        return flow_state(s) is NeedState.BROKEN
-    return True
-
-
-def _flow_delivered_iff_all_green(s: Flow) -> bool:
-    """A flow is DELIVERED exactly when it has children, all DELIVERED, and the seam is green."""
-    all_green = (
-        len(s.children) > 0
-        and all(c == "delivered" for c in s.children)
-        and all(
-            x == "delivered" for x in s.seam if x != "none"
-        )  # "none" = no seam, vacuously green
-    )
-    return (flow_state(s) is NeedState.DELIVERED) == all_green
-
-
-def _flow_unresolved_below_broken(s: Flow) -> bool:
-    """With nothing BROKEN, any UNRESOLVED child/seam -> the flow is UNRESOLVED (can't judge)."""
-    if any(c == "broken" for c in s.children) or any(x == "broken" for x in s.seam):
-        return True
-    if any(c == "unresolved" for c in s.children) or any(x == "unresolved" for x in s.seam):
-        return flow_state(s) is NeedState.UNRESOLVED
-    return True
-
-
-FLOW_MODEL = Model(
-    init=Flow(children=("hole",) * N_CHILDREN, seam=("none",) * N_SEAM),
-    actions=_flow_actions(),
-    invariants={
-        "broken-propagates": _flow_broken_propagates,
-        "delivered-iff-all-green": _flow_delivered_iff_all_green,
-        "unresolved-below-broken": _flow_unresolved_below_broken,
     },
 )
 
@@ -446,65 +353,9 @@ CONF_MODEL = Model(
 )
 
 
-# A flow of two steps. Each step is one of a few leaf presets, one per confidence and one gap, so
-# the product stays small; the leaf model above already covers every leaf configuration.
-STEP_PRESETS = (
-    Conf(),  # HOLE: no confidence
-    Conf("assumption", "stub:delivered"),  # weak
-    Conf("secondary", "stub:delivered"),  # medium
-    Conf("primary", "stub:delivered", "human:pass"),  # strong
-)
-
-
-@dataclass(frozen=True)
-class ConfFlow:
-    steps: tuple[Conf, Conf] = (STEP_PRESETS[0], STEP_PRESETS[0])
-
-
-def _set_step(i: int, c: Conf) -> Action[ConfFlow]:
-    def enabled(s: ConfFlow) -> bool:
-        return s.steps[i] != c
-
-    def apply(s: ConfFlow) -> ConfFlow:
-        return replace(s, steps=(c, s.steps[1]) if i == 0 else (s.steps[0], c))
-
-    return Action(f"step{i}={c}", enabled, apply)
-
-
-def _conf_flow_actions() -> list[Action[ConfFlow]]:
-    return [_set_step(i, c) for i in range(2) for c in STEP_PRESETS]
-
-
-def _conf_flow_is_lowest_step(s: ConfFlow) -> bool:
-    """A DELIVERED flow is never more confident than its weakest step."""
-    kids = [_conf_need(c, f"c{i}") for i, c in enumerate(s.steps)]
-    flow = Need(id="f", text="f", children=tuple(Child(k.id) for k in kids))
-    res = Resolver([flow, *kids], _ADAPTERS)
-    fr = res.resolve("f")
-    if fr.state is not NeedState.DELIVERED:
-        return fr.confidence is None
-    order = list(Confidence)
-    kid_confs = [res.resolve(k.id).confidence for k in kids]
-    return fr.confidence is not None and all(
-        k is not None and order.index(fr.confidence) <= order.index(k) for k in kid_confs
-    )
-
-
-CONF_FLOW_MODEL = Model(
-    init=ConfFlow(),
-    actions=_conf_flow_actions(),
-    invariants={"flow-is-lowest-step": _conf_flow_is_lowest_step},
-)
-
-
 # --- the gate ------------------------------------------------------------------------
 def test_leaf_lifecycle_safety() -> None:
     r = check(LEAF_MODEL)
-    assert r.ok, f"{r.invariant}: {r.trace}"
-
-
-def test_flow_rollup_safety() -> None:
-    r = check(FLOW_MODEL)
     assert r.ok, f"{r.invariant}: {r.trace}"
 
 
@@ -535,11 +386,6 @@ def test_checker_bites() -> None:
 
 def test_confidence_safety() -> None:
     r = check(CONF_MODEL)
-    assert r.ok, f"{r.invariant}: {r.trace}"
-
-
-def test_confidence_flow_safety() -> None:
-    r = check(CONF_FLOW_MODEL)
     assert r.ok, f"{r.invariant}: {r.trace}"
 
 

@@ -30,7 +30,6 @@ who: jordan
 needs:
   - id: N-1
     text: see past-due orders at a glance
-    must: true
     sources:
       - kind: interview
         who: Jordan
@@ -205,18 +204,16 @@ def test_report_signal_names_the_source_type(
     assert "### Night shift" in out
 
 
-def test_report_goal_scopes_and_only_must_is_ignored(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_report_goal_scopes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     cfg = _project(tmp_path)
     (tmp_path / "needs" / "a.yaml").write_text(
         "who: jordan\ngoals:\n  - id: G-1\n    text: fewer lost orders\nneeds:\n"
-        "  - id: N-1\n    text: first need\n    must: true\n    goal: G-1\n"
+        "  - id: N-1\n    text: first need\n    goal: G-1\n"
         "  - id: N-2\n    text: second need\n    goal: G-1\n"
-        "  - id: N-3\n    text: third need\n    must: true\n",
+        "  - id: N-3\n    text: third need\n",
         encoding="utf-8",
     )
-    assert main(["report", "--config", str(cfg), "--goal", "G-1", "--only-must"]) == 0
+    assert main(["report", "--config", str(cfg), "--goal", "G-1"]) == 0
     out = capsys.readouterr().out
     assert "N-1" in out
     assert "N-2" in out and "N-3" not in out

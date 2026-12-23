@@ -41,8 +41,8 @@ async def test_tools_are_the_agent_safe_set(board: Path) -> None:
     async with Client(build_server(board)) as c:
         names = {t.name for t in (await c.list_tools()).tools}
     assert names == {
-        "status", "show", "plan", "gate", "lint", "inbox", "brief", "suggest", "review",
-        "dupes", "add_need", "add_decision", "set", "capture", "promote",
+        "status", "show", "plan", "gate", "lint", "inbox", "suggest", "review",
+        "add_need", "add_decision", "set", "capture", "promote",
         "issue_board", "issue_next", "issue_list", "issue_show", "issue_check", "issue_file", "issue_update", "issue_close",
     }  # fmt: skip
     for forbidden in ("accept", "attest", "outcome", "withdraw", "sync"):
@@ -77,15 +77,17 @@ async def test_set_chains_with_expect_sha(board: Path) -> None:
         status = _result(await c.call_tool("status", {}))
         need_id = status["data"]["needs"][0]["id"]
         preview = _result(
-            await c.call_tool("set", {"id": need_id, "assignment": "must=true", "dry_run": True})
+            await c.call_tool("set", {"id": need_id, "assignment": "product=true", "dry_run": True})
         )
         sha = preview["data"]["sha_before"]
         stale = await c.call_tool(
-            "set", {"id": need_id, "assignment": "must=false", "expect_sha": "0" * 64}
+            "set", {"id": need_id, "assignment": "product=true", "expect_sha": "0" * 64}
         )
         assert stale.is_error
         done = _result(
-            await c.call_tool("set", {"id": need_id, "assignment": "must=true", "expect_sha": sha})
+            await c.call_tool(
+                "set", {"id": need_id, "assignment": "product=true", "expect_sha": sha}
+            )
         )
     assert done["data"]["sha_after"] == preview["data"]["sha_after"]
 
@@ -100,11 +102,10 @@ async def test_playbook_prompt_and_instructions(board: Path) -> None:
 def test_every_tool_argv_parses_with_the_real_parser() -> None:
     parser = build_parser()
     for argv in (
-        ["status", "--client", "c", "--goal", "g", "--tag", "t", "--only-must", "--stale", "3"],
-        ["plan", "--include-drafts", "--revisit", "30"],
+        ["status", "--client", "c", "--goal", "g", "--stale", "3"],
+        ["plan", "--include-drafts"],
         ["gate", "R-1", "--strict"],
         ["lint", "--strict"],
-        ["brief", "c"],
         ["issue", "file", "--title", "t", "--area", "a", "--body", "b", "--need", "N-1",
          "--need", "N-2"],
         ["issue", "update", "x", "--owner", "me"],
@@ -115,7 +116,7 @@ def test_every_tool_argv_parses_with_the_real_parser() -> None:
          "assumption", "--draft", "--dry-run", "--expect-sha", "x"],
         ["add", "decision", "D-9", "--text", "t", "--file", "f.yaml", "--needs", "N-1",
          "--alternative", "a", "--consequences", "c", "--principles", "P-1"],
-        ["set", "N-1", "must=true", "--dry-run", "--expect-sha", "x"],
+        ["set", "N-1", "product=true", "--dry-run", "--expect-sha", "x"],
         ["capture", "N-1", "--kind", "secondary", "--who", "w", "--date", "2026-01-01",
          "--quote", "q", "--locator", "l", "--role", "r"],
     ):  # fmt: skip

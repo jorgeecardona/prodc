@@ -32,7 +32,6 @@ who: jordan
 needs:
   - id: N-1
     text: see past-due orders at a glance
-    must: true
     client: acme
     sources:
       - kind: primary

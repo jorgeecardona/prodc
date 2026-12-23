@@ -43,7 +43,7 @@ text tables.
   `--ai`. Never use `--human`: only a person records a human review.
 - **A need has no priority.** Every need is needed. To say what to do first, add its id to the
   `needs:` list of a milestone, in order (`release` is the older name for milestone, still works).
-  Do not write `must`, `importance` or `release` on a need.
+  `must`, `importance` and `release` on a need do not load since 0.12.
 
 ## What goes in prodc, and what does not
 
@@ -73,7 +73,7 @@ Decide where a thing goes before you write it.
 - A bug that shows users cannot do something at all is a missing want. Write that as a need.
 - Do not write a need per bug or per refactor.
 - Aim for every issue to trace to a need. An issue that records the want behind a need is that
-  need's source: put the issue in the source `locator` (`#123` with a `gitlab` source, or a
+  need's source: put the issue in the source `locator` (a ticket URL, or a
   `docs/issues/*.md#heading` with a `frontmatter` source) and prodc checks it exists.
 - An issue with no need behind it is a smell. Either a want is missing (write the need) or the
   work does not earn its place. Do not leave it as a free-standing engineering issue.

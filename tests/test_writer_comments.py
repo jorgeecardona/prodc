@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from prodc.config import Config
-from prodc.writer import accept, add_decision, add_need, attest, capture_source, set_field
+from prodc.writer import add_decision, add_need, attest, capture_source, set_field
 
 _TOML = """
 [prodc]
@@ -81,14 +81,6 @@ def test_capture_preserves_comments(tmp_path: Path) -> None:
     out = _read(tmp_path)
     assert "# Provenance contract: interview quotes are VERBATIM" in out
     assert "locator: docs/x.md#y" in out
-
-
-def test_accept_preserves_comments(tmp_path: Path) -> None:
-    cfg = _project(tmp_path)
-    accept(cfg, "N-1", who="jorge", date="2026-10-05", revoke=False, expect_sha=None, dry_run=False)
-    out = _read(tmp_path)
-    assert "# ids are minted in the N-16xx range." in out
-    assert "accept:jorge@2026-10-05" in out
 
 
 def test_only_target_block_changes(tmp_path: Path) -> None:

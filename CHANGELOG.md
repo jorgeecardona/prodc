@@ -4,11 +4,37 @@ All notable changes are documented here. Versioning is [SemVer](https://semver.o
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
+Everything that 0.11 marked "deprecated, removed in 0.12" is gone. A board that still uses a
+removed need field, `glossary:` or `prodc.toml` setting does not load: the error names the file,
+the line and what to do.
+
+### Removed
+
+- Commands: `brief` (use `status --client`), `outcome` (edit the `outcome:` field), `accept` (use
+  `set <id> proofs+=accept:who@date`), `dupes` (`add` and `review` check), `sync` (run your own
+  script on `status --json`). The `brief` and `dupes` MCP tools go too.
+- Flags: `status --only-must` and `--tag`, `report --only-must`, `plan --revisit`,
+  `recurrence --suggest`, `--apply`, `--threshold`, `--baseline-id`, `--file` and `--dry-run`.
+- Need fields: `must`, `release` (list the need under `milestones:`), `tags`, `importance`,
+  `importance_set_at`, `contradicts`, `terms`, `expects`, `children` and `seam` (flows and
+  handoffs go with them). `set` and `add` cannot write them.
+- The `glossary:` block.
+- `prodc.toml`: `[prodc].profile`, `[importance]`, `[flows]`, `[callbacks]`,
+  `[lint].importance_revisit_days`, proof kinds `coverage`, `field` and `prototype`, and source
+  kind `gitlab`.
+- `report --format csv`, `jira` and `confluence`.
+- JSON keys: `must_hole`, `must_evidence`, `handoffs`, and on a need `must`, `importance`,
+  `importance_set_at`, `expects`, `contradicts`, `tags`, `children` and `seam`.
+
+The `releases:` key, `prodc gate <release>` and the `release` JSON keys stay.
+
 ### Added
 
 - Milestone is the main word: write `milestones:` in the YAML. `release` is the older name, still
-  works. `status --json`, `plan --json`, `gate --json`, `issue next --json` and the callback
-  payload carry both keys. A file with both `milestones:` and `releases:` does not load.
+  works. `status --json`, `plan --json`, `gate --json`, `issue next --json` carry both
+  keys. A file with both `milestones:` and `releases:` does not load.
 - A passing machine-checked proof counts as a need's evidence: mark the adapter
   `machine_checked = true`. `status` and `show` print `machine-checked`.
 - A research board (any need has `claim` or `answer`) shows questions answered, open and blocked

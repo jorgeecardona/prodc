@@ -30,7 +30,7 @@ The stages are separate from the leaf states below, which are resolved from sour
 
 ## Leaf states
 
-A leaf need (no children) is resolved from its proofs.
+A need is resolved from its proofs.
 
 | State | Meaning |
 |---|---|
@@ -53,18 +53,6 @@ A leaf need (no children) is resolved from its proofs.
 | `proof-breaks` | → `BROKEN` | **prodc's own (no Torres source).** A locator stopped resolving. This is delivery-integrity, not discovery. |
 | `proof-unresolved` | → `UNRESOLVED` | **prodc's own (no Torres source).** A proof's source could not be read. Delivery-integrity, not discovery. |
 
-## Flow roll-up
-
-A flow (a need with `children`) aggregates its children plus its own `seam` proofs (the behaviour
-*between* steps). The model proves the roll-up rules exactly:
-
-- **`broken-propagates`**: any `BROKEN` child or seam makes the flow `BROKEN`. A break is never
-  hidden under a green parent.
-- **`delivered-iff-all-green`**: a flow is `DELIVERED` exactly when it has children, all are
-  `DELIVERED`, and every seam proof is green (no seam = vacuously green).
-- **`unresolved-below-broken`**: with nothing broken, any `UNRESOLVED` child or seam makes the
-  flow `UNRESOLVED` (it cannot be judged yet).
-
 ## Invariants proven
 
 For the leaf lifecycle, across all reachable states:
@@ -82,7 +70,7 @@ framing for discovery:
 > are merely confirming or disconfirming evidence... Our goal is not to seek truth but to mitigate
 > risk." (Ch. 10)
 
-For her, evidence is a **gradient** (importance × evidence), moving incrementally; an assumption is
+For her, evidence is a **gradient**, moving incrementally; an assumption is
 never "proven", only "sufficiently known". prodc approximates that gradient with two softeners
 rather than pretending `DELIVERED` means *true*:
 
@@ -105,18 +93,17 @@ from recorded facts, first match wins:
 
 A missing attestation is medium, not weak: #13 already warns on it. Evidence age is not an input,
 so the confidence changes only when a recorded fact changes. A declared proof cannot regress (there
-is nothing to re-run), so it holds the confidence at weak. A flow takes the lowest confidence of
-its steps. `tests/test_models.py` model-checks these properties against the real resolver.
+is nothing to re-run), so it holds the confidence at weak. `tests/test_models.py` model-checks these properties against the real resolver.
 
-When the proofs pass but the feature did not move the goal, record it:
+When the proofs pass but the feature did not move the goal, write it on the need:
 
-```bash
-prodc outcome R-1 --not-landed --by jorge --date 2026-10-24 --evidence "starts flat for 4 weeks"
+```yaml
+outcome: {landed: false, date: "2026-10-24", who: jorge, evidence: "starts flat for 4 weeks"}
 ```
 
 The need stays `DELIVERED` (its proofs are green) and still counts toward board coverage. Its
 confidence becomes weak, it gets a warning, and its goal no longer counts it as delivered. Coverage
-answers "is it built"; the goal answers "did it move". `--landed` records the result and changes
+answers "is it built"; the goal answers "did it move". `landed: true` records the result and changes
 nothing else.
 
 What prodc deliberately does **not** model (Torres's discovery loop, out of prodc's scope): the

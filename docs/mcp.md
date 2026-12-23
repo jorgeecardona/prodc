@@ -52,16 +52,14 @@ Read tools (marked read-only for the client):
 
 | Tool | CLI |
 |---|---|
-| `status` | `prodc status` (`client`, `goal`, `tag`, `only_must`, `include_drafts`, `stale_days`) |
+| `status` | `prodc status` (`client`, `goal`, `include_drafts`, `stale_days`) |
 | `show` | `prodc show <id>` |
 | `plan` | `prodc plan` |
 | `gate` | `prodc gate <milestone>` (`release` is the older name, still works) |
 | `lint` | `prodc lint` |
 | `inbox` | `prodc inbox` |
-| `brief` | `prodc brief <client>` |
 | `suggest` | `prodc suggest` (never applies) |
 | `review` | `prodc review` (lists drafts) |
-| `dupes` | `prodc dupes` |
 
 Write tools:
 
@@ -98,10 +96,9 @@ the next write: it is refused if the file changed in between.
 
 - `capture` with `primary`. A primary source is a person's own words. The person adds it by
   editing the YAML.
-- `accept`, `outcome`, `attest`. They record a person's judgement.
+- `attest`. It records a person's judgement.
 - `withdraw`, `reinstate`, `revise`, `add principle`, `add role`, `review --drop`. Product
   decisions stay with a person on the CLI.
-- `sync`. It runs the shell commands in `[callbacks]`.
 
 ## The playbook
 

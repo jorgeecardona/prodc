@@ -16,21 +16,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import Config, ConfigError
-from ..deprecation import unique
 from ..loader import LoaderError, load
-from ..model import Model, NeedResult, NeedState, plan_order
+from ..model import Model
 from ..status import QuestionCounts, Summary
 from ..writer import Edit
 
 
-def load_or_report(
-    args: argparse.Namespace, print_deprecations: bool = True
-) -> tuple[Config, Model] | None:
-    """Load config + the whole model, or print the error to stderr and return None.
-
-    Each deprecation line goes to stderr once per run. ``lint`` passes
-    ``print_deprecations=False`` and lists them as warnings instead.
-    """
+def load_or_report(args: argparse.Namespace) -> tuple[Config, Model] | None:
+    """Load config + the whole model, or print the error to stderr and return None."""
     cfg_path = Path(args.config)
     if not cfg_path.exists():
         print(f"prodc: no config at {cfg_path}", file=sys.stderr)
@@ -45,15 +38,7 @@ def load_or_report(
     # every read. stderr keeps --json output clean. `lint` fails on these.
     for notice in (*cfg.notices, *model.notices):
         print(f"prodc: {notice}", file=sys.stderr)
-    if print_deprecations:
-        for line in deprecations(cfg, model):
-            print(f"prodc: {line}", file=sys.stderr)
     return cfg, model
-
-
-def deprecations(cfg: Config, model: Model) -> tuple[str, ...]:
-    """Every deprecation line the config and the loaded files raise, each once."""
-    return unique([*cfg.deprecations, *model.deprecations])
 
 
 def git_rev(root: Path) -> str | None:
@@ -106,14 +91,6 @@ def emit_edit(edit: Edit, dry_run: bool, as_json: bool) -> int:
         print(f"{'would edit' if dry_run else 'edited'} {edit.path.name}")
         print(edit.diff, end="")
     return 0
-
-
-def brief_open(results: list[NeedResult]) -> list[NeedResult]:
-    """The meeting agenda: needs that are opinions (no evidence) or HOLEs (no proof),
-    in plan order, then by id."""
-    open_ = [r for r in results if r.need.is_opinion or r.state is NeedState.HOLE]
-    open_.sort(key=lambda r: plan_order(r.need))
-    return open_
 
 
 @dataclass(frozen=True)

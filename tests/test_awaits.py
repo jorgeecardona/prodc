@@ -82,7 +82,6 @@ _NEEDS = """needs:
   - id: Q-1
     text: roasters want derived balances
     claim: a roaster who sees a derived balance does not ask for a set-stock field
-    tags: [research]
 """
 
 

@@ -13,18 +13,14 @@ import sys
 
 from .. import __version__
 from .commands import (
-    cmd_accept,
     cmd_add,
     cmd_agent,
     cmd_attest,
-    cmd_brief,
     cmd_capture,
     cmd_diff,
-    cmd_dupes,
     cmd_gate,
     cmd_inbox,
     cmd_lint,
-    cmd_outcome,
     cmd_paths,
     cmd_plan,
     cmd_portfolio,
@@ -37,7 +33,6 @@ from .commands import (
     cmd_show,
     cmd_status,
     cmd_suggest,
-    cmd_sync,
     cmd_verdict,
     cmd_views,
     cmd_withdraw,
@@ -78,19 +73,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="scope the board + coverage to the needs serving one goal",
     )
     st.add_argument(
-        "--tag",
-        default=None,
-        metavar="TAG",
-        help="scope the board + coverage to the needs carrying one tag (#80)",
-    )
-    st.add_argument(
         "--columns",
         default=None,
         type=lambda s: [c.strip() for c in s.split(",")],
         metavar="COLS",
         help="flat table of just these columns, e.g. id,state,text,warrant",
     )
-    st.add_argument("--only-must", action="store_true", help="deprecated, removed in 0.12: ignored")
     st.add_argument(
         "--include-drafts",
         action="store_true",
@@ -157,14 +145,6 @@ def build_parser() -> argparse.ArgumentParser:
     sh.add_argument("need_id", help="the need or decision id to show, e.g. N-1 or D-1")
     sh.set_defaults(func=cmd_show)
 
-    br = sub.add_parser(
-        "brief",
-        parents=[config, json_out],
-        help="deprecated, removed in 0.12: use status --client",
-    )
-    br.add_argument("client", help="the client/variant id to brief, e.g. acme")
-    br.set_defaults(func=cmd_brief)
-
     ib = sub.add_parser(
         "inbox",
         parents=[config, json_out],
@@ -184,13 +164,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pl.add_argument(
         "--include-drafts", action="store_true", help="include draft (staged) needs (#60)"
-    )
-    pl.add_argument(
-        "--revisit",
-        type=int,
-        default=None,
-        metavar="DAYS",
-        help="only needs whose importance is undated or set more than DAYS ago. A refresh pass (#59)",
     )
     pl.set_defaults(func=cmd_plan)
 
@@ -219,7 +192,7 @@ def build_parser() -> argparse.ArgumentParser:
     st2.add_argument("need_id", help="the need (or decision) id to edit, e.g. N-1 or D-1")
     st2.add_argument(
         "assignment",
-        help="key=value, or key+=value to append (proofs/children/…); on a decision, "
+        help="key=value, or key+=value to append (proofs, awaits); on a decision, "
         "needs+=ID, awaits+=REF, draft=false",
     )
     st2.add_argument(
@@ -484,51 +457,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     vd.set_defaults(func=cmd_verdict)
 
-    oc = sub.add_parser(
-        "outcome",
-        parents=[config, json_out],
-        help="deprecated, removed in 0.12: record whether a delivered need moved its goal (#97)",
-    )
-    oc.add_argument("need_id", help="the need id")
-    landed = oc.add_mutually_exclusive_group(required=True)
-    landed.add_argument("--landed", dest="landed", action="store_true", help="it moved the goal")
-    landed.add_argument(
-        "--not-landed", dest="landed", action="store_false", help="it did not move the goal"
-    )
-    oc.add_argument("--by", required=True, help="who observed it")
-    oc.add_argument("--date", required=True, help="when (ISO, e.g. 2026-10-24)")
-    oc.add_argument("--evidence", default=None, help="what was observed, or where (a locator)")
-    oc.add_argument(
-        "--dry-run", action="store_true", help="validate and show the diff, don't write"
-    )
-    oc.add_argument(
-        "--expect-sha",
-        default=None,
-        metavar="SHA256",
-        help="refuse if the file's content hash differs (optimistic lock)",
-    )
-    oc.set_defaults(func=cmd_outcome)
-
-    ac = sub.add_parser(
-        "accept",
-        parents=[config, json_out],
-        help="deprecated, removed in 0.12: use set <id> proofs+=accept:who@date",
-    )
-    ac.add_argument("need_id", help="the need id that was accepted")
-    ac.add_argument("--who", required=True, help="who accepted it")
-    ac.add_argument("--date", required=True, help="when (ISO, e.g. 2026-10-05)")
-    ac.add_argument("--revoke", action="store_true", help="remove this accept proof instead")
-    ac.add_argument(
-        "--dry-run", action="store_true", help="validate and show the diff, don't write"
-    )
-    ac.add_argument(
-        "--expect-sha",
-        default=None,
-        metavar="SHA256",
-        help="refuse if the file's content hash differs (optimistic lock)",
-    )
-    ac.set_defaults(func=cmd_accept)
-
     wd = sub.add_parser(
         "withdraw",
         parents=[config, json_out],
@@ -674,40 +602,7 @@ def build_parser() -> argparse.ArgumentParser:
     rc = sub.add_parser(
         "recurrence",
         parents=[config, json_out],
-        help="baselines shared across clients; --suggest proposes unlinked groups",
-    )
-    rc.add_argument(
-        "--suggest",
-        action="store_true",
-        help="propose unlinked cross-client needs that could share a baseline (#56)",
-    )
-    rc.add_argument(
-        "--threshold",
-        type=float,
-        default=None,
-        metavar="FRAC",
-        help="similarity for --suggest (0..1); overrides [lint].duplicate_threshold",
-    )
-    rc.add_argument(
-        "--apply",
-        action="store_true",
-        help="with --suggest: link each group to a shared baseline (reuses a client-less "
-        "member, or creates one with --baseline-id/--file) (#56)",
-    )
-    rc.add_argument(
-        "--baseline-id",
-        default=None,
-        metavar="ID",
-        help="id for a baseline to create when a group has no client-less member",
-    )
-    rc.add_argument(
-        "--file",
-        default=None,
-        metavar="PATH",
-        help="file to write a created baseline into (must match a [prodc].files glob)",
-    )
-    rc.add_argument(
-        "--dry-run", action="store_true", help="with --apply: validate and show diffs, don't write"
+        help="baselines shared across clients",
     )
     rc.set_defaults(func=cmd_recurrence)
 
@@ -745,20 +640,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sg.set_defaults(func=cmd_suggest)
 
-    du = sub.add_parser(
-        "dupes",
-        parents=[config, json_out],
-        help="deprecated, removed in 0.12: add and review already check for duplicates",
-    )
-    du.add_argument(
-        "--threshold",
-        type=float,
-        default=None,
-        metavar="FRAC",
-        help="similarity to flag (0..1); overrides [lint].duplicate_threshold",
-    )
-    du.set_defaults(func=cmd_dupes)
-
     ph = sub.add_parser(
         "paths",
         parents=[config, json_out],
@@ -795,10 +676,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rp.add_argument(
         "--format",
-        choices=["md", "html", "csv", "jira", "confluence"],
+        choices=["md", "html"],
         default="md",
-        help="md (default); html: a self-contained, interactive viewer (#79); csv: one row per "
-        "need; jira: wiki markup; confluence: storage format (#65)",
+        help="md (default); html: a self-contained, interactive viewer (#79)",
     )
     rp.add_argument(
         "--output",
@@ -811,7 +691,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--client", default=None, metavar="ID", help="scope the report to one client (as `status`)"
     )
     rp.add_argument("--goal", default=None, metavar="ID", help="only needs serving this goal")
-    rp.add_argument("--only-must", action="store_true", help="deprecated, removed in 0.12: ignored")
     rp.add_argument("--title", default=None, help="replace the heading (md only; the stamp stays)")
     rp.add_argument(
         "--hide-empty",
@@ -824,18 +703,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="md only: just the Open questions brief (opinions and HOLEs, in plan order)",
     )
     rp.set_defaults(func=cmd_report)
-
-    sy = sub.add_parser(
-        "sync",
-        parents=[config],
-        help="deprecated, removed in 0.12: run [callbacks] for needs whose state changed (#71)",
-    )
-    sy.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="show which transitions would fire callbacks; don't run them or write the ledger",
-    )
-    sy.set_defaults(func=cmd_sync)
 
     add_issue_parser(
         sub.add_parser("issue", help="read and write the issue register (docs/issues)")

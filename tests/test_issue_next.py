@@ -22,25 +22,22 @@ _RELEASES = """
 releases:
   - id: R1
     text: first
+    needs: [N-1, N-2, N-4]
   - id: R2
     text: second
+    needs: [N-3]
 """
 
 _NEEDS = """
 needs:
   - id: N-1
     text: top of R1
-    release: R1
-    must: true
   - id: N-2
     text: second in R1
-    release: R1
   - id: N-3
     text: in R2
-    release: R2
   - id: N-4
     text: shipped
-    release: R1
     proofs: ["acc:signed"]
 """
 
@@ -96,8 +93,9 @@ def test_no_releases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: An
 
 
 def test_all_delivered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
-    done = '\nneeds:\n  - id: N-1\n    text: t\n    release: R1\n    proofs: ["acc:x"]\n'
-    _board(tmp_path, _RELEASES + done)
+    done = '\nneeds:\n  - id: N-1\n    text: t\n    proofs: ["acc:x"]\n'
+    releases = "\nreleases:\n  - {id: R1, text: first, needs: [N-1]}\n"
+    _board(tmp_path, releases + done)
     monkeypatch.chdir(tmp_path)
     data = _next(capsys)
     assert (data["skip"], data["release"]) == ("all-delivered", None)

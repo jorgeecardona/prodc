@@ -2,7 +2,7 @@
 
 The board (`prodc status`) is built for a terminal; a product manager often wants a file they can
 read, share, or print. This renders the same resolved model as a markdown document: a summary, the
-needs grouped by who, the goals/releases/roster/handoffs, and the open questions. It reuses the
+needs grouped by who, the goals/releases/roster, and the open questions. It reuses the
 status engine, so the document never drifts from the board. Dependency-free (PDF/HTML conversion is
 left to the reader's own tooling: prodc stays pyyaml-only).
 """
@@ -15,7 +15,6 @@ from datetime import date
 from .adapters import StorybookAdapter
 from .board import gather, path_summary
 from .config import Config
-from .glossary import collisions
 from .model import MACHINE_CHECKED, Model, NeedResult, NeedState, plan_order
 from .status import active_decisions, group_state, state_priority
 
@@ -175,7 +174,6 @@ def render_markdown(
     goal_cov, ungoaled = board.goal_cov, board.ungoaled
     rel_cov = board.rel_cov
     role_cov, unroled = board.role_cov, board.unroled
-    hos = board.handoffs
     recs = board.recurrence
 
     scope = f": {client}" if client else ""
@@ -289,14 +287,6 @@ def render_markdown(
             )
         out.append("")
 
-    if hos:
-        out += ["## Handoffs", "", "| flow | from → to | steps |", "|---|---|---|"]
-        for h in hos:
-            out.append(
-                f"| {h.flow.id} | {h.from_role} → {h.to_role} | {h.from_need.id} → {h.to_need.id} |"
-            )
-        out.append("")
-
     if recs:
         out += ["## Recurring across clients", "", "| baseline | clients | want |", "|---|---|---|"]
         for rec in recs:
@@ -335,16 +325,6 @@ def render_markdown(
             over = ", ".join(a.replace("|", "\\|") for a in d.alternatives) or "none"
             rests = ", ".join(d.principles) or "none"
             out.append(f"| {d.id}: {text} | {', '.join(d.needs)} | {over} | {rests} |")
-        out.append("")
-
-    if model.glossary:
-        differing = {(c.term, c.client) for c in collisions(model.glossary)}
-        out += ["## Glossary", "", "| term | scope | meaning |", "|---|---|---|"]
-        for t in sorted(model.glossary, key=lambda x: (x.term, x.scope or "")):
-            note = " _(differs from the global meaning)_" if (t.term, t.client) in differing else ""
-            out.append(
-                f"| {t.term} | {t.scope or 'global'} | {t.text.replace('|', chr(92) + '|')}{note} |"
-            )
         out.append("")
 
     out += _open_questions(results, hide_empty=hide_empty)

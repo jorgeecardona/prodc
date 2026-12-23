@@ -173,8 +173,7 @@ exits 1.
 
 - Jira, Linear and other trackers store work items with a status that someone sets by hand.
   prodc stores needs and computes their status from tests. It has no assignees, sprints, or
-  notifications. You can use both: a source can point to a GitLab ticket (`kind = "gitlab"`,
-  read-only), and a proof can be any script (`kind = "command"`).
+  notifications. You can use both: a source can point to a ticket URL, and a proof can be any script (`kind = "command"`).
 - A PRD in Notion or a wiki is not checked after it is written. prodc files are validated on
   every load, linted in CI, and reviewed in merge requests.
 - You could keep the same YAML by hand. prodc adds the schema, proof checks against real test

@@ -4,7 +4,7 @@ Three core nouns (Torres): a Need is what a named person wants (an opportunity);
 Source is its provenance (evidence). A Need with no Source is an opinion; a proof
 is a locator to a delivery test, resolved by an adapter. Five more earn a place by
 the admission test in docs/model.md (#92): Goal, Release, Role, Principle, Decision.
-Everything else is a field: a flow is a Need with children, a question is a Need with
+Everything else is a field: a question is a Need with
 ``claim``/``answer``, a review is ``draft`` plus an Attestation.
 """
 
@@ -51,7 +51,7 @@ class ProofState(StrEnum):
 
 
 class NeedState(StrEnum):
-    """The rolled-up state of a Need (its proofs, or its children)."""
+    """The rolled-up state of a Need (its proofs)."""
 
     DELIVERED = "delivered"
     PENDING = "pending"
@@ -63,7 +63,7 @@ class NeedState(StrEnum):
 class Confidence(StrEnum):
     """How far a DELIVERED need's recorded facts back the delivery (#97). Derived, never set.
 
-    Declaration order is weakest-first, so a flow takes the ``min`` of its children.
+    Declaration order is weakest-first.
     """
 
     WEAK = "weak"  # a recorded fact undercuts the delivery
@@ -105,32 +105,6 @@ class Stage(StrEnum):
         """The stage one promotion up the funnel; ``committed`` stays ``committed``."""
         order = list(Stage)
         return order[min(order.index(self) + 1, len(order) - 1)]
-
-
-class ProofKind(StrEnum):
-    """The kind of proof a need is expected to be delivered by (#78).
-
-    Advisory metadata on a need: it says what a HOLE is waiting for and where ``suggest`` should
-    look. It never changes how a proof resolves. Each value groups adapter kinds: ``test`` is
-    gherkin, pytest and vitest; ``eval`` is evalgate; ``observed`` is the observable-outcome
-    (``external``) adapter; ``accept`` and ``prototype`` are their own adapters.
-    """
-
-    TEST = "test"
-    EVAL = "eval"
-    OBSERVED = "observed"
-    ACCEPT = "accept"
-    PROTOTYPE = "prototype"
-
-    @property
-    def with_article(self) -> str:
-        """The kind with its article: ``an eval``, ``a test``."""
-        return f"{'an' if self.value[0] in 'aeiou' else 'a'} {self.value}"
-
-    @property
-    def awaiting(self) -> str:
-        """The HOLE reason: ``awaiting an eval``, ``awaiting a test``."""
-        return f"awaiting {self.with_article}"
 
 
 class Answer(StrEnum):
@@ -425,21 +399,6 @@ class Withdrawal:
 
 
 @dataclass(frozen=True)
-class Child:
-    """One edge of a flow: the sub-need and, optionally, the ``step`` it plays in the journey (#90).
-
-    A flow's ``children`` are ordered, and a use case ("job") is just a flow with a ``role`` set and
-    a ``step`` on each edge (locate / execute / conclude). The step annotates the *edge*, not the
-    sub-need. The same need can be the ``execute`` step of one flow and the ``locate`` of another,
-    so it lives here, not on :class:`Need`. A bare ``US-050`` in YAML loads as ``Child("US-050")``
-    with no step, so every existing flow keeps working unchanged.
-    """
-
-    id: str
-    step: str | None = None
-
-
-@dataclass(frozen=True)
 class Outcome:
     """Whether a delivered need moved its goal: an observation, recorded by a person (#97).
 
@@ -499,21 +458,15 @@ class Need:
     description: str | None = None  # optional free-form markdown detail; not EARS-checked (#73)
     who: str | None = None
     role: str | None = None  # id of the Role (role) this need's `who` plays (#52)
-    must: bool = False  # deprecated: read and ignored, every need is needed
     sources: tuple[Source, ...] = ()
     proofs: tuple[str, ...] = ()  # locators, "<adapter>:<payload>" (leaf needs)
-    children: tuple[Child, ...] = ()  # ordered sub-need edges (a flow is a Need with children)
-    seam: tuple[str, ...] = ()  # end-to-end proof locators for a flow's between-steps behaviour
     client: str | None = None  # which client this instance is for; None = shared baseline
     variant_of: str | None = None  # id of the baseline need this specialises; None = standalone
-    importance: int | None = None  # author-supplied ordinal (higher = more); refines ranking
-    importance_set_at: str | None = None  # ISO date importance was last set/revisited (#59)
     claim: str | None = None  # what delivering this need would establish: the warrant to review
     attestation: Attestation | None = None  # human sign-off that the proofs establish the claim
     goal: str | None = None  # id of the Goal this need serves; None = no objective (flagged)
     release: str | None = None  # id of the Release that plans this need; None = not planned
     plan_position: int | None = None  # place in the plan over all releases; set by the loader
-    expects: ProofKind | None = None  # the proof kind this need is waiting for (#78); advisory
     product: bool = True  # False = infra/NFR/internal, excluded from product coverage (#48)
     stage: Stage = Stage.COMMITTED  # the capture funnel (#77)
     draft_added: str | None = (
@@ -528,15 +481,8 @@ class Need:
     awaits: tuple[str, ...] = ()
     not_duplicate_of: tuple[str, ...] = ()  # ids this need is confirmed NOT a duplicate of (#55)
     not_variant_of: tuple[str, ...] = ()  # ids this need is confirmed NOT a shared variant of (#56)
-    contradicts: tuple[
-        str, ...
-    ] = ()  # ids of needs this one opposes; symmetric, a principle decides
     outcome: Outcome | None = None  # did the delivery move the goal? (#97)
     path: NeedPath | None = None  # start, outcome, and click budget for this need (#99)
-    tags: tuple[
-        str, ...
-    ] = ()  # flat, many-to-many, stateless labels: a filter axis, not a group (#80)
-    terms: tuple[str, ...] = ()  # glossary terms this need uses (#72); each must be defined
     visual: bool = False  # about how the product looks: needs a judge's verdict (PD-17)
     verdicts: tuple[LookVerdict, ...] = ()  # one per judge and screenshot
     # Derived at load, never written to the file: the proofs that pass in a results file of a
@@ -617,14 +563,13 @@ class Need:
         """Whether this need is a unit of product coverage. :func:`~prodc.status.summarize`
         counts.
 
-        A leaf product need that has not been withdrawn. A flow (a need with ``children``) is a
-        roll-up of its leaves, so counting it too would double-count (#43); a non-product need
-        (infra/NFR/internal) is excluded from product coverage (#48); a withdrawn need is a
-        decision against, so it is out of coverage entirely (#74). Draft staging is a separate,
-        upstream filter (:func:`board_needs`), not part of this rule. A draft still counts
-        once promoted onto the board (e.g. under ``--include-drafts``).
+        A product need that has not been withdrawn. A non-product need (infra/NFR/internal) is
+        excluded from product coverage (#48); a withdrawn need is a decision against, so it is out
+        of coverage entirely (#74). Draft staging is a separate, upstream filter
+        (:func:`board_needs`), not part of this rule. A draft still counts once promoted onto the
+        board (e.g. under ``--include-drafts``).
         """
-        return not self.children and self.product and not self.is_withdrawn
+        return self.product and not self.is_withdrawn
 
     @property
     def excluded_reason(self) -> str | None:
@@ -633,8 +578,7 @@ class Need:
         The single home for the lifecycle exclusions, so a new state lands here once: ``"withdrawn"``
         (a decision against, #74), ``"draft"`` (staged, not yet promoted, #60), and ``"nonproduct"``
         (infra/NFR/internal, #48). Withdrawal is checked first: a decision against overrides
-        staging or scope. A flow is not excluded (it is a roll-up row on the board), so
-        ``children`` is not a reason here (that axis is :attr:`counts_toward_coverage`).
+        staging or scope.
         """
         if self.is_withdrawn:
             return "withdrawn"
@@ -728,26 +672,6 @@ class Issue:
 
 
 @dataclass(frozen=True)
-class Term:
-    """What a word means here, globally or for one client (#72).
-
-    The same word can mean different things in different places ("risk" for one client is not
-    "risk" for the next). An entry names the term, says what it means, and says where: ``scope`` is
-    ``None`` for every need, or ``client:<id>`` for the needs of that client. A need lists the terms
-    it uses in ``terms``. prodc never looks for terms in need text: a listed term is a claim.
-    """
-
-    term: str
-    text: str
-    scope: str | None = None  # None = global; "client:<id>" = that client's needs only
-
-    @property
-    def client(self) -> str | None:
-        """The client id of a ``client:<id>`` scope, else None."""
-        return self.scope.partition(":")[2] if self.scope else None
-
-
-@dataclass(frozen=True)
 class Model:
     """Everything loaded from the prodc files: the nouns and their cross-references.
 
@@ -762,13 +686,10 @@ class Model:
     roles: tuple[Role, ...] = ()  # the roles needs' `who` play (#52)
     principles: tuple[Principle, ...] = ()  # the product vision, held as given
     decisions: tuple[Decision, ...] = ()  # the solutions chosen for needs (OST), with alternatives
-    glossary: tuple[Term, ...] = ()  # what each term means, globally or per client (#72)
     issues: tuple[Issue, ...] = ()  # the engineering work behind needs, from [prodc].issues (#36)
     issues_skipped: tuple[str, ...] = ()  # "<file>: <why>" per issue file the store could not read
     # Removed keys (0.3 `label:`, `argument:`) found and ignored. `lint` fails on any (#96).
     notices: tuple[str, ...] = ()
-    # Fields 0.12 removes that the files still use: printed once per run, a lint warning.
-    deprecations: tuple[str, ...] = ()
 
 
 # A leading verb that usually signals a solution-in-disguise, not a need (Torres, Ch. 6).

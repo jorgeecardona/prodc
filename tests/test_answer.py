@@ -143,11 +143,11 @@ def test_answer_survives_a_splice_edit(tmp_path: Path, capsys: pytest.CaptureFix
     from prodc.cli import main
 
     cfg = _project(tmp_path)
-    main(["set", "N-1", "importance=3", "--config", str(cfg)])  # edit a different field
+    main(["set", "N-1", "claim=c", "--config", str(cfg)])  # edit a different field
     capsys.readouterr()  # drop the diff
     by_id = {n.id: n for n in load(Config.load(cfg)).needs}
     assert by_id["N-1"].answer is Answer.NO  # the authored answer is still there
-    assert by_id["N-1"].importance == 3
+    assert by_id["N-1"].claim == "c"
     # on disk it stays the research word, never re-dumped as the YAML bool `false`
     text = (tmp_path / "needs" / "a.yaml").read_text(encoding="utf-8")
     assert "answer: no\n" in text  # untouched key keeps its authored text (#98)

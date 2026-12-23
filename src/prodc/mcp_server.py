@@ -5,8 +5,8 @@ CLI stays the one implementation. A subprocess also keeps the server's stdout cl
 transport breaks on any byte that is not a protocol message, and the command handlers print.
 
 Only the tools an agent may run are exposed. Commands that record a person's judgement
-(``accept``, ``outcome``, ``attest``), product decisions (``withdraw``, ``revise``, ``add
-principle``), and ``sync`` (it runs configured shell commands) stay on the CLI. ``capture``
+(``attest``), product decisions (``withdraw``, ``revise``, ``add
+principle``) stay on the CLI. ``capture``
 here refuses the ``primary`` kind: a primary source is a person's own words, added by hand.
 
 Needs the ``mcp`` extra: ``pip install 'prodc[mcp]'``.
@@ -100,8 +100,6 @@ def build_server(root: Path) -> MCPServer:
     def status(
         client: str | None = None,
         goal: str | None = None,
-        tag: str | None = None,
-        only_must: bool = False,
         include_drafts: bool = False,
         stale_days: int | None = None,
     ) -> dict[str, Any]:
@@ -109,8 +107,6 @@ def build_server(root: Path) -> MCPServer:
         argv = ["status"]
         _flag(argv, "client", client)
         _flag(argv, "goal", goal)
-        _flag(argv, "tag", tag)
-        _flag(argv, "only-must", only_must)
         _flag(argv, "include-drafts", include_drafts)
         _flag(argv, "stale", stale_days)
         return call(argv)
@@ -121,14 +117,13 @@ def build_server(root: Path) -> MCPServer:
         return call(["show", id])
 
     @server.tool(annotations=_READ)
-    def plan(include_drafts: bool = False, revisit_days: int | None = None) -> dict[str, Any]:
+    def plan(include_drafts: bool = False) -> dict[str, Any]:
         """What to work on next, ordered by the milestones, then state and evidence.
 
         ``release`` is the older name for milestone, still works.
         """
         argv = ["plan"]
         _flag(argv, "include-drafts", include_drafts)
-        _flag(argv, "revisit", revisit_days)
         return call(argv)
 
     @server.tool(annotations=_READ)
@@ -159,11 +154,6 @@ def build_server(root: Path) -> MCPServer:
         return call(["inbox"])
 
     @server.tool(annotations=_READ)
-    def brief(client: str) -> dict[str, Any]:
-        """The meeting agenda for one client: its opinions and holes."""
-        return call(["brief", client])
-
-    @server.tool(annotations=_READ)
     def suggest(id: str | None = None, relink: bool = False) -> dict[str, Any]:
         """Suggest test proofs for needs (or one need). Never applies them."""
         argv = ["suggest"]
@@ -176,11 +166,6 @@ def build_server(root: Path) -> MCPServer:
     def review() -> dict[str, Any]:
         """List the draft needs waiting for review."""
         return call(["review"])
-
-    @server.tool(annotations=_READ)
-    def dupes() -> dict[str, Any]:
-        """Needs whose text looks like another need's."""
-        return call(["dupes"])
 
     # -- write tools ------------------------------------------------------------------------
 

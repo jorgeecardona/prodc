@@ -78,8 +78,8 @@ def test_set_description(tmp_path: Path) -> None:
 def test_description_round_trips_on_unrelated_edit(tmp_path: Path) -> None:
     """Editing another field on N-1 must not drop its description (writer round-trip)."""
     cfg = _project(tmp_path)
-    code = main(["set", "N-1", "must=true", "--config", str(cfg)])
+    code = main(["set", "N-1", "claim=c", "--config", str(cfg)])
     assert code == 0
     n1 = next(n for n in _model(cfg).needs if n.id == "N-1")
-    assert n1.must is True
+    assert n1.claim == "c"
     assert "partial shipments" in (n1.description or "")

@@ -85,15 +85,6 @@ def test_suggest_unknown_need(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert code == 2 and "no need 'NOPE'" in capsys.readouterr().err
 
 
-def test_coverage_adapter_inventory(tmp_path: Path) -> None:
-    from prodc.adapters import CoverageAdapter, Inventoried
-
-    (tmp_path / "cats.txt").write_text("alpha\nbeta\n# a comment\n", encoding="utf-8")
-    ad = CoverageAdapter(root=tmp_path, catalog="cats.txt")
-    assert isinstance(ad, Inventoried)
-    assert ad.inventory() == ["alpha", "beta"]
-
-
 def test_suggest_apply_dry_run_shows_diff_but_does_not_write(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

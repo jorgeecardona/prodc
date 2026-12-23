@@ -29,10 +29,8 @@ from ..model import (
     question_state,
 )
 from ..status import (
-    Contradiction,
     DecisionReadiness,
     GateReport,
-    Handoff,
     PathReport,
     PathRow,
     PrincipleReport,
@@ -46,7 +44,7 @@ from ..status import (
     state_priority,
 )
 from ..views import PathCount
-from .common import PortfolioTotals, RepoRow, brief_open
+from .common import PortfolioTotals, RepoRow
 
 _LABEL = {
     NeedState.DELIVERED: "DELIVERED",
@@ -159,13 +157,6 @@ def _grounds_cell(r: NeedResult, research: bool = False) -> str:
     return f"{_state_label(r, research)}{star}{conf}{nm}"
 
 
-def _marker(need: Need) -> str:
-    """The 2-char left gutter: marks a flow."""
-    if need.children:
-        return "⊟ "
-    return "  "
-
-
 def render(results: list[NeedResult], wide: bool = False, research: bool = False) -> str:
     if not results:
         return "  (no needs)"
@@ -184,17 +175,17 @@ def render(results: list[NeedResult], wide: bool = False, research: bool = False
         cols = shutil.get_terminal_size(fallback=(100, 24)).columns
         need_w = max(24, cols - (id_w + grounds_w + warrant_w + 12))
 
-    def row(marker: str, c_id: str, c_grounds: str, c_need: str, c_warrant: str) -> str:
+    def row(c_id: str, c_grounds: str, c_need: str, c_warrant: str) -> str:
         return (
-            f"  {marker}  {c_id.ljust(id_w)}  {c_grounds.ljust(grounds_w)}  "
+            f"      {c_id.ljust(id_w)}  {c_grounds.ljust(grounds_w)}  "
             f"{c_need.ljust(need_w)}  {c_warrant}"
         )
 
-    total_w = 2 + 2 + 2 + id_w + 2 + grounds_w + 2 + need_w + 2 + warrant_w
+    total_w = 6 + id_w + 2 + grounds_w + 2 + need_w + 2 + warrant_w
     out: list[str] = [
-        row("  ", "id", "grounds", "need", "warrant"),
+        row("id", "grounds", "need", "warrant"),
         "  " + "─" * (total_w - 2),
-        "  legend: ⊟ flow · * declared (no results) · grounds = test proof · warrant = user signal",
+        "  legend: * declared (no results) · grounds = test proof · warrant = user signal",
     ]
     for who in sorted(groups):
         rs = sorted(groups[who], key=state_priority)
@@ -205,7 +196,6 @@ def render(results: list[NeedResult], wide: bool = False, research: bool = False
         for r in rs:
             out.append(
                 row(
-                    _marker(r.need),
                     r.need.id,
                     _grounds_cell(r, research),
                     _clip(r.need.text, need_w),
@@ -231,7 +221,6 @@ COLUMNS: dict[str, tuple[str, Callable[[NeedResult], str]]] = {
         "declared",
         lambda r: "yes" if (r.declared and r.state is NeedState.DELIVERED) else "",
     ),
-    "must": ("must", lambda r: "!!" if r.need.must else ""),
     "opinion": ("opinion", lambda r: "opinion" if r.need.is_opinion else ""),
     "goal": ("goal", lambda r: r.need.goal or ""),
     "release": ("release", lambda r: r.need.release or ""),
@@ -499,16 +488,6 @@ def render_roles(
     return "\n".join(out)
 
 
-def render_handoffs(hos: list[Handoff]) -> str:
-    """Derived cross-role journey: where a flow's ordered steps pass between roles (#52)."""
-    out = [f"\nhandoffs (derived from ordered cross-role flows): {len(hos)}"]
-    for h in hos:
-        out.append(
-            f"  {h.flow.id:<12} {h.from_role} → {h.to_role}    {h.from_need.id} → {h.to_need.id}"
-        )
-    return "\n".join(out)
-
-
 def render_recurrence(recs: list[Recurrence]) -> str:
     """Baselines shared across clients, most-shared first (#32 recurrence view)."""
     out = [f"\nrecurrence (needs shared across clients): {len(recs)}"]
@@ -558,14 +537,6 @@ def _principle_tally(reports: list[PrincipleReport]) -> str:
         inner = ", ".join(f"{counts[s]} {s.value}" for s in PrincipleState if counts.get(s))
         parts.append(f"{scope}: {inner}")
     return "  ·  ".join(parts)
-
-
-def render_contradictions(contras: list[Contradiction]) -> str:
-    """Unresolved contradictions on the board: two needs in tension the vision has not decided."""
-    out = ["\ncontradictions (two needs in tension: the vision has not decided):"]
-    for c in contras:
-        out.append(f"  {c.a.id} vs {c.b.id}    {c.a.text[:32]}  /  {c.b.text[:32]}")
-    return "\n".join(out)
 
 
 def _readiness_tag(r: DecisionReadiness | None) -> str:
@@ -647,7 +618,6 @@ def render_decision_show(
 
 def render_show(
     r: NeedResult,
-    importance_label: str | None = None,
     decisions: list[Decision] | None = None,
     issues: list[Issue] | None = None,
 ) -> str:
@@ -681,10 +651,6 @@ def render_show(
         lines.append(f"  withdrawn{tag}{per}: {w.reason} ({w.date})")
     if need.description:
         lines.append(f"  description: {need.description}")
-    if need.importance is not None:
-        label = f" ({importance_label})" if importance_label else ""
-        seen = f", set {need.importance_set_at}" if need.importance_set_at else ""
-        lines.append(f"  importance: {need.importance}{label}{seen}")
     if need.goal:
         lines.append(f"  goal: {need.goal}")
     if need.outcome:
@@ -741,21 +707,11 @@ def render_show(
     if need.machine_checked:
         passed = ", ".join(need.machine_checked)
         lines.append(f"  machine-checked: {passed} (a machine check, not a person's words)")
-    if need.children:
-        rendered = ", ".join(c.id if c.step is None else f"{c.id}@{c.step}" for c in need.children)
-        lines.append(f"  children: {rendered}")
-    if need.contradicts:
-        lines.append(f"  contradicts: {', '.join(need.contradicts)}")
-    if need.tags:
-        lines.append(f"  tags: {', '.join(need.tags)}")
-    if need.seam:
-        lines.append(f"  seam: {', '.join(need.seam)}")
     if need.proofs:
         lines.append("  proofs:")
         lines += [f"    - {d}" for d in r.detail]
-    elif not need.children:
-        why = f", {need.expects.awaiting}" if need.expects else ""
-        lines.append(f"  proofs: (none, HOLE{why})")
+    else:
+        lines.append("  proofs: (none, HOLE)")
     if decisions:
         lines.append("  decisions (how it's built):")
         for d in decisions:
@@ -779,65 +735,23 @@ def render_issues(issues: list[Issue], by_state: dict[str, str]) -> str:
     return "\n".join(out)
 
 
-def render_brief(
-    client: str,
-    results: list[NeedResult],
-    stale: list[tuple[NeedResult, int]] | None = None,
-) -> str:
-    open_ = brief_open(results)
-    out = [f"brief {client}: {len(open_)} open question{'s' if len(open_) != 1 else ''}"]
-    if not open_:
-        out.append("  (nothing open: every applicable need has evidence and a proof)")
-    for r in open_:
-        gaps = " · ".join(
-            g
-            for g in (
-                "opinion" if r.need.is_opinion else "",
-                "HOLE" if r.state is NeedState.HOLE else "",
-            )
-            if g
-        )
-        out.append(f"  {r.need.id:<12} [{gaps}]  {r.need.text}")
-    if stale:
-        out.append(f"  confirm still wanted ({len(stale)} with evidence past the stale threshold):")
-        for r, age in sorted(stale, key=lambda t: (-t[1], t[0].need.id)):
-            out.append(f"    ~ {r.need.id:<12} {age}d old   {r.need.text}")
-    return "\n".join(out)
-
-
-def _importance_cell(need: Need) -> str:
-    """The importance column; a value entered by a weak-warrant author is flagged a guess."""
-    if need.importance is None:
-        return ""
-    # weak = no external evidence (only an assumption, or nothing): the author is guessing
-    weak = need.is_opinion
-    return f"imp={need.importance}{' (guess)' if weak else ''}"
-
-
 def render_plan(
     results: list[NeedResult],
     recurrence_counts: dict[str, int],
     *,
-    revisit: bool = False,
     now: frozenset[str] = frozenset(),
     current: Release | None = None,
 ) -> str:
     ranked = rank(results, recurrence_counts, now)
-    header = (
-        f"plan: revisit: {len(ranked)} need(s) with undated or stale importance (#59)"
-        if revisit
-        else "plan: ranked backlog (milestone order, then state + evidence + recurrence)"
-    )
-    out = [header]
+    out = ["plan: ranked backlog (milestone order, then state + evidence + recurrence)"]
     if current is not None:
         out.append(f"  now: milestone {current.id} ({current.text})")
     for i, r in enumerate(ranked, 1):
         if now and i > 1 and ranked[i - 2].need.id in now and r.need.id not in now:
             out.append("  ---- later " + "-" * 40)
-        imp = _importance_cell(r.need)
         out.append(
             f"  {i:>3}. {r.need.id:<12} {_LABEL[r.state]:<10} "
-            f"{warrant(r.need):<16} {imp:<12} {r.need.text[:48]}"
+            f"{warrant(r.need):<16} {r.need.text[:48]}"
         )
     return "\n".join(out)
 

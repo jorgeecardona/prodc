@@ -44,7 +44,6 @@ def board_payload(
             "delivered": summary.delivered,
             "pending": summary.pending,
             "hole": summary.hole,
-            "must_hole": summary.must_hole,
             "broken": summary.broken,
             "unresolved": summary.unresolved,
             "opinion": summary.opinion,
@@ -81,16 +80,6 @@ def board_payload(
                 "clients": list(rec.clients),
             }
             for rec in board.recurrence
-        ],
-        "handoffs": [
-            {
-                "flow": h.flow.id,
-                "from_role": h.from_role,
-                "to_role": h.to_role,
-                "from_need": h.from_need.id,
-                "to_need": h.to_need.id,
-            }
-            for h in board.handoffs
         ],
         "principles": [
             {
@@ -387,11 +376,10 @@ function render() {
 
 function renderNeed(n) {
   const d = el("details","need");
-  const imp = n.importance!=null ? `<span class="meta">imp ${esc(n.importance)}</span>` : "";
   const sum = el("summary", null,
     `<span class="badge b-${n.state}">${STATE_LABEL[n.state]}</span>` +
     `<span class="ntext">${esc(n.text)} <span class="nid">${esc(n.id)}</span></span>` +
-    `<span class="meta">${esc(n.warrant)}${imp?" · "+imp:""}</span>`);
+    `<span class="meta">${esc(n.warrant)}</span>`);
   d.appendChild(sum);
   d.appendChild(renderDetail(n));
   return d;

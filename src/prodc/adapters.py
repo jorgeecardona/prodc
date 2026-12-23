@@ -13,9 +13,6 @@ import json
 import os
 import re
 import subprocess
-import urllib.error
-import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -858,83 +855,6 @@ class StorybookAdapter:
         return ProofResult(ProofState.DELIVERED, True, detail)
 
 
-class CoverageAdapter:
-    """Resolves a category path against a catalog of existing categories (one per line).
-
-    DELIVERED when a category matches (already covered: point them at it); PENDING when
-    nothing matches (declared, not yet covered: an honest gap, not a build failure).
-    """
-
-    def __init__(self, root: Path, catalog: str) -> None:
-        self._path = root / catalog
-        self._cats: set[str] | None = None
-
-    def _load(self) -> set[str]:
-        if self._cats is None:
-            out: set[str] = set()
-            if self._path.exists():
-                for line in self._path.read_text(encoding="utf-8").splitlines():
-                    s = line.strip()
-                    if s and not s.startswith("#"):
-                        out.add(s)
-            self._cats = out
-        return self._cats
-
-    def inventory(self) -> list[str]:
-        """Every catalog category: the universe a coverage proof can point at (#54)."""
-        return sorted(self._load())
-
-    def resolve(self, payload: str) -> ProofResult:
-        if payload in self._load():
-            return ProofResult(ProofState.DELIVERED, True, f"covered by '{payload}'")
-        return ProofResult(ProofState.PENDING, True, f"no category matches '{payload}'")
-
-
-class FieldAdapter:
-    """Resolves a field name against an upstream schema/sample JSON.
-
-    Schema: ``{"surfaced": [...], "received": [...]}``. DELIVERED if the field is surfaced;
-    PENDING otherwise, with a distinct detail for 'received but not surfaced' vs 'not
-    received upstream'. A different fix. Never a hard failure.
-    """
-
-    def __init__(self, root: Path, schema: str) -> None:
-        self._path = root / schema
-        self._error: str | None = None  # why a present file was unreadable (#121)
-        self._data: tuple[set[str], set[str]] | None = None
-
-    def _load(self) -> tuple[set[str], set[str]]:
-        if self._data is None:
-            surfaced: set[str] = set()
-            received: set[str] = set()
-            if self._path.exists():
-                raw, self._error = _read_json(self._path)
-                if isinstance(raw, dict):
-                    d = cast("dict[str, object]", raw)
-                    s, r = d.get("surfaced"), d.get("received")
-                    if isinstance(s, list):
-                        surfaced = {x for x in cast("list[object]", s) if isinstance(x, str)}
-                    if isinstance(r, list):
-                        received = {x for x in cast("list[object]", r) if isinstance(x, str)}
-            self._data = (surfaced, received)
-        return self._data
-
-    def inventory(self) -> list[str]:
-        """Every field the upstream schema knows (surfaced or received): the universe (#54)."""
-        surfaced, received = self._load()
-        return sorted(surfaced | received)
-
-    def resolve(self, payload: str) -> ProofResult:
-        surfaced, received = self._load()
-        if self._error:
-            return ProofResult(ProofState.PENDING, True, self._error)
-        if payload in surfaced:
-            return ProofResult(ProofState.DELIVERED, True, f"'{payload}' present and surfaced")
-        if payload in received:
-            return ProofResult(ProofState.PENDING, True, f"'{payload}' received but not surfaced")
-        return ProofResult(ProofState.PENDING, True, f"'{payload}' not received upstream")
-
-
 class OutcomeAdapter:
     """Resolves an observable-outcome key against a recorded results file (#25).
 
@@ -1117,24 +1037,6 @@ class CommandProof:
         return ProofResult(state, False, detail or f"hook: {state}")
 
 
-class PrototypeAdapter:
-    """Resolves ``ref@who@date`` to a prototype validated with users in discovery.
-
-    For perception/experience needs with no pass/fail test: a prototype shown to users in
-    an interview is real evidence of the need and the chosen direction. A *declared*
-    DELIVERED (``*``), distinct from a shipped-feature test and from a human sign-off
-    (accept). This validates the need/direction, not the implementation.
-    """
-
-    def resolve(self, payload: str) -> ProofResult:
-        ref, _, rest = payload.partition("@")
-        who, _, date = rest.partition("@")
-        detail = "prototype " + (ref or "?")
-        detail += f" shown to {who}" if who else ""
-        detail += f" on {date}" if date else ""
-        return ProofResult(ProofState.DELIVERED, True, detail)
-
-
 class CitationAdapter:
     """Resolves ``ref@author@year`` to a cited published result: a declared DELIVERED (#75).
 
@@ -1249,88 +1151,6 @@ class FrontmatterAdapter:
 #: Callable type for the HTTP fetcher injected into :class:`GitLabSource`.
 #: Takes (url, token) and returns (http_status, parsed_json_body).
 _GitLabFetcher = Callable[[str, str], tuple[int, object]]
-
-
-def _gitlab_fetch(url: str, token: str) -> tuple[int, object]:
-    """Real HTTP fetcher: GET *url* with a ``PRIVATE-TOKEN`` header."""
-    req = urllib.request.Request(url, headers={"PRIVATE-TOKEN": token})
-    try:
-        with urllib.request.urlopen(req) as resp:  # type: ignore[assignment]
-            return int(resp.status), json.loads(resp.read())
-    except urllib.error.HTTPError as exc:
-        try:
-            body: object = json.loads(exc.read())
-        except Exception:
-            body = {}
-        return exc.code, body
-
-
-class GitLabSource:
-    """Resolves a GitLab issue locator against the GitLab REST API.
-
-    Payload formats accepted:
-    - ``#123``              : issue iid in the adapter's configured project
-    - ``group/project#123`` : issue iid with an inline project path override
-
-    Resolution outcomes:
-    - ``ok=True``  with title/author/date: the issue exists and was read
-    - ``ok=False`` with "not found" detail: the issue does not exist (BROKEN source)
-    - ``ok=True``  with "unverified: …" detail: token absent, auth failed, or host
-      unreachable; the source is *not* flagged BROKEN because we could not check it
-
-    The token is never stored here; only the name of the env var that holds it.
-    """
-
-    def __init__(
-        self,
-        base_url: str,
-        project: str,
-        token_env: str,
-        _fetcher: _GitLabFetcher | None = None,
-    ) -> None:
-        self._base_url = base_url.rstrip("/")
-        self._project = project
-        self._token_env = token_env
-        self._fetch: _GitLabFetcher = _fetcher or _gitlab_fetch
-
-    def resolve(self, payload: str) -> SourceResult:
-        # Parse the payload into a (project, iid) pair.
-        if "#" not in payload:
-            return SourceResult(False, f"invalid gitlab locator '{payload}': expected '#<iid>'")
-        project_part, _, iid_s = payload.partition("#")
-        project = project_part.strip() or self._project
-        if not iid_s.isdigit():
-            return SourceResult(False, f"invalid issue iid in '{payload}'")
-
-        # Secrets never leave env-vars.
-        token = os.environ.get(self._token_env)
-        if not token:
-            return SourceResult(True, f"unverified: {self._token_env} not set")
-
-        encoded_project = urllib.parse.quote(project, safe="")
-        url = f"{self._base_url}/api/v4/projects/{encoded_project}/issues/{iid_s}"
-
-        try:
-            status, data = self._fetch(url, token)
-        except OSError as exc:
-            return SourceResult(True, f"unverified: host unreachable ({exc})")
-
-        if status == 200 and isinstance(data, dict):
-            d = cast("dict[str, object]", data)
-            title = d.get("title", "")
-            author = d.get("author")
-            author_name = (
-                cast("dict[str, object]", author).get("username", "")
-                if isinstance(author, dict)
-                else ""
-            )
-            created_at = str(d.get("created_at", ""))[:10]
-            return SourceResult(True, f"#{iid_s} '{title}' by {author_name} at {created_at}")
-        if status == 404:
-            return SourceResult(False, f"#{iid_s} not found in {project}")
-        if status in (401, 403):
-            return SourceResult(True, f"unverified: auth failed (check {self._token_env})")
-        return SourceResult(True, f"unverified: unexpected status {status} from GitLab")
 
 
 class CommandSource:

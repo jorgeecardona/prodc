@@ -84,11 +84,11 @@ def _warrant_review(need: Need) -> InboxItem:
 def inbox(needs: list[Need], decisions: list[Decision]) -> list[InboxItem]:
     """Every open human decision on the active board, opinions first, by need id.
 
-    An opinion that an active decision covers is not open. Drafts and flows are skipped.
+    An opinion that an active decision covers is not open. Drafts are skipped.
     """
     decided = {nid for d in active_decisions(decisions) for nid in d.needs}
     active = sorted(board_needs(needs, include_drafts=False), key=lambda n: n.id)
-    items = [_opinion(n) for n in active if n.is_opinion and not n.children and n.id not in decided]
+    items = [_opinion(n) for n in active if n.is_opinion and n.id not in decided]
     items += [
         _warrant_review(n)
         for n in active
@@ -149,7 +149,7 @@ def _unreviewed(r: NeedResult) -> InboxItem:
 def warrant_queue(
     results: list[NeedResult], *, ai_counts: bool = False, current: Release | None = None
 ) -> list[InboxItem]:
-    """Delivered needs whose proofs still need a review (#114). Flows are skipped.
+    """Delivered needs whose proofs still need a review (#114).
 
     A passing review by a person is enough. A passing AI review is enough only when ``ai_counts``
     (``[lint].ai_attestation = "counts"``). The order is: needs of the ``current`` release,
@@ -157,7 +157,7 @@ def warrant_queue(
     """
     queue: list[tuple[bool, ReviewUrgency, str, NeedResult]] = []
     for r in results:
-        if r.state is not NeedState.DELIVERED or not r.need.proofs or r.need.children:
+        if r.state is not NeedState.DELIVERED or not r.need.proofs:
             continue
         urgency = _urgency(r, ai_counts)
         if urgency is not None:

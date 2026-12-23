@@ -131,7 +131,6 @@ needs:
     proofs: ["ct:tests/OrderRow.visual.tsx#fits on a phone"]
   - id: N-2
     text: fits on a phone
-    expects: test
 """
 
 

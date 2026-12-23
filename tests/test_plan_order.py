@@ -27,15 +27,14 @@ needs:
     text: current release, shipped
     proofs: ["acc:signed"]
   - id: F-1
-    text: current release, by the old field
-    release: R1
+    text: current release, listed last
 """
 
 _PLAN = """
 releases:
   - id: R1
     text: first
-    needs: [E-1, D-1, C-1]
+    needs: [E-1, D-1, C-1, F-1]
   - id: R2
     text: second
     needs: [B-1]
@@ -55,7 +54,7 @@ def test_plan_follows_the_order_in_each_release(
 ) -> None:
     assert main(["plan", "--config", _board(tmp_path), "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)["plan"]
-    # list order beats evidence; the old release: field goes after the listed ones
+    # list order beats evidence
     assert [r["id"] for r in rows] == ["D-1", "C-1", "F-1", "B-1", "A-1", "E-1"]
     assert [r["release"] for r in rows] == ["R1", "R1", "R1", "R2", None, "R1"]
 
@@ -68,32 +67,14 @@ def test_plan_follows_the_order_in_each_release(
             "releases: [{id: R1, text: t, needs: [A-1]}, {id: R2, text: u, needs: [A-1]}]",
             "'A-1' is listed twice",
         ),
-        (
-            "releases: [{id: R1, text: t}, {id: R2, text: u, needs: [F-1]}]",
-            "its release: is 'R1', but milestone 'R2' lists it",
-        ),
     ],
-    ids=["unknown", "twice", "conflict"],
+    ids=["unknown", "twice"],
 )
 def test_a_wrong_release_list_is_a_load_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], plan: str, message: str
 ) -> None:
     assert main(["plan", "--config", _board(tmp_path, plan)]) == 2
     assert message in capsys.readouterr().err
-
-
-def test_must_and_release_on_a_need_are_deprecated(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    cfg = _board(tmp_path)
-    (tmp_path / "needs" / "b.yaml").write_text(
-        "needs:\n  - {id: M-1, text: t, must: true}\n", encoding="utf-8"
-    )
-    assert main(["lint", "--config", cfg]) == 0
-    got = capsys.readouterr()
-    out = got.out + got.err
-    assert "removed in 0.12: need field must" in out
-    assert "removed in 0.12: need field release" in out
 
 
 def test_the_html_report_script_no_longer_names_must(tmp_path: Path) -> None:

@@ -15,7 +15,6 @@ from prodc.loader import LoaderError, load
 from prodc.model import Confidence, NeedResult, NeedState
 from prodc.report import render_markdown
 from prodc.status import goal_report, resolve, summarize
-from prodc.writer import record_outcome
 
 _TOML = '[prodc]\nfiles = ["needs/*.yaml"]\n\n[proofs.accept]\nkind = "accept"\n'
 
@@ -82,6 +81,14 @@ needs:
 """
 
 
+def record_outcome(cfg: Config, *, landed: bool) -> None:
+    """Write the ``outcome:`` field by hand, as a person does since 0.12."""
+    path = cfg.root / "needs" / "a.yaml"
+    line = f'    outcome: {{landed: {str(landed).lower()}, date: "2026-10-24", who: jorge, evidence: "starts stayed flat for 4 weeks"}}\n'
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("    proofs:", line + "    proofs:", 1), encoding="utf-8")
+
+
 def _goaled(tmp_path: Path) -> Config:
     cfg = _cfg(tmp_path)
     (tmp_path / "needs" / "a.yaml").write_text(_GOALED, encoding="utf-8")
@@ -90,16 +97,7 @@ def _goaled(tmp_path: Path) -> Config:
 
 def test_outcome_not_landed_stays_delivered_but_leaves_its_goal(tmp_path: Path) -> None:
     cfg = _goaled(tmp_path)
-    record_outcome(
-        cfg,
-        "R-1",
-        landed=False,
-        who="jorge",
-        date="2026-10-24",
-        evidence="starts stayed flat for 4 weeks",
-        expect_sha=None,
-        dry_run=False,
-    )
+    record_outcome(cfg, landed=False)
     text = (tmp_path / "needs" / "a.yaml").read_text(encoding="utf-8")
     assert "    # keep this comment\n" in text
     model = load(cfg)
@@ -119,16 +117,7 @@ def test_outcome_not_landed_stays_delivered_but_leaves_its_goal(tmp_path: Path) 
 
 def test_outcome_landed_changes_nothing(tmp_path: Path) -> None:
     cfg = _goaled(tmp_path)
-    record_outcome(
-        cfg,
-        "R-1",
-        landed=True,
-        who="j",
-        date="2026-10-24",
-        evidence=None,
-        expect_sha=None,
-        dry_run=False,
-    )
+    record_outcome(cfg, landed=True)
     model = load(cfg)
     results = resolve(list(model.needs), cfg.adapters, cfg.source_adapters)
     assert results[0].confidence_detail != ["outcome did not land"]
@@ -137,16 +126,7 @@ def test_outcome_landed_changes_nothing(tmp_path: Path) -> None:
 
 def test_outcome_without_goal_warns(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    record_outcome(
-        cfg,
-        "R-1",
-        landed=True,
-        who="j",
-        date="2026-10-24",
-        evidence=None,
-        expect_sha=None,
-        dry_run=False,
-    )
+    record_outcome(cfg, landed=True)
     r = _r1(cfg)
     assert any("serves no goal" in w for w in r.warnings)
 

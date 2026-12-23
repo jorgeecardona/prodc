@@ -2,7 +2,7 @@
 
 Each builds the machine-readable payload for one command. The per-need record itself comes from
 :func:`prodc.board.need_payload` (the one shared serialiser), so ``status --json`` and the HTML
-viewer never drift; these functions wrap that with the board/plan/brief/argument framing.
+viewer never drift; these functions wrap that with the board/plan/argument framing.
 """
 
 from __future__ import annotations
@@ -12,20 +12,17 @@ from collections.abc import Mapping
 from dataclasses import asdict
 
 from ..board import need_payload, warrant
-from ..dedup import DupPair, VariantGroup
 from ..inbox import InboxItem
-from ..model import Decision, Goal, Issue, NeedResult, NeedState, Release, Role
+from ..model import Decision, Goal, Issue, NeedResult, Release, Role
 from ..status import (
     DecisionReadiness,
     GateReport,
-    Handoff,
     PrincipleReport,
     Recurrence,
     Summary,
     group_state,
     rank,
 )
-from .common import brief_open
 
 
 def issue_payload(i: Issue) -> dict[str, object]:
@@ -75,12 +72,10 @@ def _summary_payload(summary: Summary, orphan_map: dict[str, list[str]]) -> dict
         "delivered": summary.delivered,
         "pending": summary.pending,
         "hole": summary.hole,
-        "must_hole": summary.must_hole,
         "broken": summary.broken,
         "unresolved": summary.unresolved,
         "opinion": summary.opinion,
         "evidence": asdict(summary.evidence),
-        "must_evidence": asdict(summary.must_evidence),
         "coverage": round(summary.coverage, 4),
         "orphans": sum(len(v) for v in orphan_map.values()),
     }
@@ -96,7 +91,6 @@ def to_json(
     rel_cov: list[tuple[Release, Summary]],
     role_cov: list[tuple[Role, Summary]],
     unroled: list[NeedResult],
-    hos: list[Handoff],
     principles: list[PrincipleReport] | None = None,
     decisions: list[Decision] | None = None,
     research: bool = False,
@@ -129,16 +123,6 @@ def to_json(
             for role, rsum in role_cov
         ],
         "unroled": [r.need.id for r in unroled],
-        "handoffs": [
-            {
-                "flow": h.flow.id,
-                "from_role": h.from_role,
-                "to_role": h.to_role,
-                "from_need": h.from_need.id,
-                "to_need": h.to_need.id,
-            }
-            for h in hos
-        ],
         "releases": milestones,
         "milestones": milestones,
         "recurrence": [
@@ -224,40 +208,9 @@ def show_json(
             ],
             "proofs": list(need.proofs),
             "machine_checked": list(need.machine_checked),
-            "children": [{"id": c.id, "step": c.step} for c in need.children],
-            "seam": list(need.seam),
         }
     )
     return json.dumps(payload, indent=2)
-
-
-def brief_json(
-    client: str,
-    results: list[NeedResult],
-    stale: list[tuple[NeedResult, int]] | None = None,
-) -> str:
-    open_ = brief_open(results)
-    return json.dumps(
-        {
-            "client": client,
-            "open": [
-                {
-                    "id": r.need.id,
-                    "text": r.need.text,
-                    "must": r.need.must,
-                    "opinion": r.need.is_opinion,
-                    "hole": r.state is NeedState.HOLE,
-                    "warrant": warrant(r.need),
-                }
-                for r in open_
-            ],
-            "confirm_still_wanted": [
-                {"id": r.need.id, "text": r.need.text, "evidence_age": age}
-                for r, age in sorted(stale or [], key=lambda t: (-t[1], t[0].need.id))
-            ],
-        },
-        indent=2,
-    )
 
 
 def gate_json(report: GateReport) -> str:
@@ -288,7 +241,6 @@ def plan_json(
     results: list[NeedResult],
     recurrence_counts: dict[str, int],
     *,
-    revisit: bool = False,
     now: frozenset[str] = frozenset(),
     current: Release | None = None,
     issues: Mapping[str, tuple[str, ...]] | None = None,
@@ -299,7 +251,6 @@ def plan_json(
     now_milestone = {"id": current.id, "text": current.text} if current is not None else None
     return json.dumps(
         {
-            "revisit": revisit,
             "current_release": now_milestone,
             "current_milestone": now_milestone,
             "plan": [
@@ -307,12 +258,9 @@ def plan_json(
                     "rank": i,
                     "id": r.need.id,
                     "text": r.need.text,
-                    "must": r.need.must,
                     "state": r.state.value,
                     "warrant": warrant(r.need),
                     "recurrence": recurrence_counts.get(r.need.id, 0),
-                    "importance": r.need.importance,
-                    "importance_is_guess": (r.need.importance is not None and r.need.is_opinion),
                     "goal": r.need.goal,
                     "release": r.need.release,
                     "milestone": r.need.release,
@@ -324,24 +272,6 @@ def plan_json(
         },
         indent=2,
     )
-
-
-def variant_payload(g: VariantGroup) -> dict[str, object]:
-    return {
-        "score": round(g.score, 4),
-        "members": [{"id": m.id, "client": m.client, "text": m.text} for m in g.members],
-    }
-
-
-def dup_payload(p: DupPair) -> dict[str, object]:
-    return {
-        "a": p.a.id,
-        "b": p.b.id,
-        "score": round(p.score, 4),
-        "same_scope": p.same_scope,
-        "a_text": p.a.text,
-        "b_text": p.b.text,
-    }
 
 
 def inbox_json(items: list[InboxItem]) -> str:

@@ -30,22 +30,15 @@ pending = ["@pending"]
 kind = "frontmatter"
 paths = ["docs/issues/*.md"]
 
-[importance]
-levels = [[3, "critical", "blocks launch"], [2, "needed", "first quarter"], [1, "nice", "someday"]]
-
 [lint]
 duplicate_threshold = 0.8
 stale_after_days = 90
-importance_revisit_days = 60
 
 [add]
 default_draft = false
 
 [principles]
 scopes = ["product", "design", "engineering"]
-
-[flows]
-steps = ["trigger", "act", "conclude"]
 ```
 
 ## `[proofs.<name>]`
@@ -60,10 +53,7 @@ A proof is `<name>:<payload>`.
 | `playwright` | `tests/Row.visual.tsx#test title` (or `describe > test`); a leading `[project] ` pins one project (viewport) | a Playwright `--reporter=junit` report passes, else the file and title exist (declared); a test failing in any project is PENDING *not* declared, so a guard reads VIOLATED; the detail names the failing projects | `root`, `results`, `paths` (default `**/*.visual.tsx`, `**/*.spec.ts`, `**/*.spec.tsx`) |
 | `files` | `path/to/script` | file exists (declared) | `root` |
 | `accept` | `who@date` | always (a human sign-off, declared) | (none) |
-| `prototype` | `ref@who@date` | always (validated with a user, declared) | (none) |
 | `citation` | `ref@author@year` | always (a cited published result, declared); records *what settles it*, vs `accept`'s *who signed off* | (none) |
-| `coverage` | category | category is in `catalog` | `root`, `catalog` |
-| `field` | field name | field is `surfaced` in `schema` | `root`, `schema` |
 | `external` | observable-outcome key | key recorded passing in `results` (a JSON `{key: bool}`); implementation-independent | `root`, `results` |
 | `evalgate` | `metric>=threshold` (`>=`/`<=`/`>`/`<`) | the recorded score meets the gate; score in `results` as `{metric: {score: N}}` or `{metric: N}` | `root`, `results` |
 | `command` | anything your hook understands | your hook prints `{"state": "delivered"}` | `command`, `timeout` |
@@ -73,8 +63,8 @@ A proof is `<name>:<payload>`.
 
 Any adapter takes `repo = "../sibling"` to resolve against a sibling checkout; absent sibling → UNRESOLVED, not BROKEN. `results` (cucumber-json or junit XML) turns declared states into real ones.
 
-`root` is the directory every path in the table resolves against: test files, `results`,
-`catalog`, `schema` and `files`. It defaults to the directory of `prodc.toml` (#124).
+`root` is the directory every path in the table resolves against: test files, `results`
+and `files`. It defaults to the directory of `prodc.toml` (#124).
 
 How a `results` report is read:
 
@@ -136,7 +126,6 @@ What counts:
 - A pass read from the `results` file counts.
 - A declared proof (`*`), a failing or pending proof, and a missing or unreadable file do not.
 - `need:<id>` does not count. Give the need its own proof, or a source.
-- A proof listed under a flow's `seam` does not count.
 
 The mark is allowed on `external`, `evalgate`, `pytest`, `vitest`, `playwright` and `gherkin`, and
 only with `results`. Primary sources stay human-only.
@@ -289,24 +278,16 @@ See [Storybook](storybook.md) for the how-to.
 | `kind` | checks | keys |
 |---|---|---|
 | `frontmatter` | a source `locator` of `file.md#heading` exists | `paths` |
-| `gitlab` | a source `locator` of `#123` (or `group/project#123`) is a real GitLab issue (read-only, token from `token_env`; missing token/offline → unverified, 404 → broken) | `base_url`, `project`, `token_env` |
 | `command` | a source `locator` your hook resolves; prints `{"exists": true, "who": ..., "date": ..., "quote": ...}` | `command`, `timeout` |
 
 `command` works the same as the proof hook (argv, `{locator}` or appended, trusted config). `exists: true` resolves the source; `exists: false` flags it BROKEN; a non-zero exit, a timeout, unparseable output, or a missing `exists` → unverified (never a false BROKEN).
-
-## `[importance]`
-
-| Key | Means | Default |
-|---|---|---|
-| `levels` | rubric: list of `[n, "label", "meaning"]`. Declared → `importance` must be one of these `n`; `set importance=` accepts `n` or the label; lint flags off-scale values | none (any int accepted) |
 
 ## `[lint]`
 
 | Key | Means | Default |
 |---|---|---|
-| `duplicate_threshold` | text similarity in `(0, 1]` that flags a pair in `dupes`, `add`, `recurrence --suggest` and lint | `0.8` |
+| `duplicate_threshold` | text similarity in `(0, 1]` that flags a pair in `add`, `review` and lint | `0.8` |
 | `stale_after_days` | lint warns when a need's newest `observed_at` is older than this | off |
-| `importance_revisit_days` | lint warns when `importance_set_at` is older than this | off |
 | `ai_attestation` | `"counts"` or `"warns"`: whether an AI review is enough. With `counts`, a passing AI review no longer warns that it is not a human review, and `prodc inbox --warrants` does not list it | `"warns"` |
 | `draft_max_age_days` | lint warns when a staged draft's (need or decision) `draft_added` is older than this, so a batch is not forgotten (triage with `prodc review`) | off |
 | `unjustified_views` | `"warn"` or `"error"`: lint reports a view no need points at | off |
@@ -334,42 +315,3 @@ listed, no visual need is DELIVERED. See [visual](visual.md#judge-how-a-need-loo
 [visual]
 judges = ["uiclip"]
 ```
-
-## `[flows]`
-
-| Key | Means | Default |
-|---|---|---|
-| `steps` | ordered step vocabulary for flow edges (`children: [{id, step}]`); the **last** entry is the terminal step that ends a journey | none (step is free text) |
-
-A flow is a need with `children`; each edge can name the `step` it plays in the journey (a use
-case = flow + role + per-edge step). Declaring `steps` turns that free text into a checked axis:
-
-- An edge whose `step` is not in the list is a **hard load error** (a typo like `conlcude` is
-  refused at load, and because the writer re-loads and reverts, refused at write time too).
-- `lint` then grades each journey's shape (warnings, keyed by flow id; `--strict` makes them fail):
-  a flow whose stepped edges never reach the terminal step, steps that run **out of order**, or a
-  flow that **mixes** stepped and bare edges. A flow with no stepped edges is exempt. It is a
-  plain flow, not a use case.
-
-Order is the journey and must not repeat a step. Leaving `[flows].steps` unset keeps the old
-behaviour: any step (or none) passes, and the lint is silent.
-
-## `[callbacks]`: lifecycle callbacks (#71)
-
-`prodc sync` runs a command when a need's state changes (e.g. a proof turns green). Same trust model as the command hook: the command is from this config, never from need data; the changed need + board context are piped to it as JSON on **stdin**, never executed.
-
-```toml
-[callbacks]
-state_file = ".prodc/state.json"   # the state ledger (default); gitignore it (it is local state)
-
-[[callbacks.hooks]]
-on = "state_change"                # the only event today (capture/report/pre_gate are follow-ups)
-to = ["delivered"]                 # fire only on transitions INTO these states (optional; empty = any)
-from = ["pending", "hole"]         # fire only on transitions OUT OF these states (optional; empty = any)
-command = ["./hooks/notify.sh"]    # argv (no shell); receives the JSON payload on stdin
-timeout = 30                       # seconds (optional, default 30)
-```
-
-The stdin payload is `{"event", "from", "to", "need": {id, text, state, who, client, must, goal, milestone, release, warrant}, "board": {coverage_pct, delivered, total}}`. `release` is the older name for `milestone`, still works. A need is DELIVERED-green when `to == "delivered"`; use that to update the external tracker, notify the owner, or append to a changelog.
-
-`sync` resolves the board, compares it to the ledger, fires the matching callbacks, and writes the ledger forward. The **first run** records a baseline and fires nothing (everything would look new). A callback that fails (non-zero exit, timeout, or spawn failure) is reported, makes `sync` exit non-zero, and its need is left un-advanced in the ledger so the next `sync` retries it. `--dry-run` shows which transitions would fire without running anything or writing the ledger.

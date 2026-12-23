@@ -8,7 +8,6 @@ import pytest
 
 from prodc.adapters import (
     EvalGateAdapter,
-    FieldAdapter,
     GherkinAdapter,
     OutcomeAdapter,
     PytestAdapter,
@@ -73,8 +72,7 @@ def test_empty_json_results_do_not_crash(tmp_path: Path) -> None:
     (tmp_path / "r.json").write_text("", encoding="utf-8")
     outcome = OutcomeAdapter(root=tmp_path, results="r.json").resolve("k")
     gate = EvalGateAdapter(root=tmp_path, results="r.json").resolve("acc>=0.9")
-    field = FieldAdapter(root=tmp_path, schema="r.json").resolve("f")
-    for res in (outcome, gate, field):
+    for res in (outcome, gate):
         assert res.state is ProofState.PENDING
         assert "r.json is empty" in res.detail
 
@@ -158,7 +156,6 @@ def test_no_report_written_still_falls_back_to_existence(tmp_path: Path) -> None
     [
         ("evalgate", 'results = "r.json"', "acc>=0.9"),
         ("external", 'results = "r.json"', "acc"),
-        ("field", 'schema = "r.json"', "acc"),
     ],
 )
 def test_root_is_honoured_by_json_adapters(
@@ -179,19 +176,6 @@ def test_root_is_honoured_by_json_adapters(
     )
     res = Config.load(toml).adapters["p"].resolve(locator)
     assert res.state is ProofState.DELIVERED, res.detail
-
-
-def test_root_is_honoured_by_coverage(tmp_path: Path) -> None:
-    (tmp_path / "sib").mkdir()
-    (tmp_path / "sib" / "cats.txt").write_text("a/b\n", encoding="utf-8")
-    (tmp_path / "board").mkdir()
-    toml = tmp_path / "board" / "prodc.toml"
-    toml.write_text(
-        '[prodc]\nfiles = ["n/*.yaml"]\n'
-        '[proofs.c]\nkind = "coverage"\nroot = "../sib"\ncatalog = "cats.txt"\n',
-        encoding="utf-8",
-    )
-    assert Config.load(toml).adapters["c"].resolve("a/b").state is ProofState.DELIVERED
 
 
 # --- #125: a board can carry its own name ------------------------------------------------------

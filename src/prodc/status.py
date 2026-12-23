@@ -1,7 +1,6 @@
 """Resolve needs into states: the engine behind ``prodc status``.
 
-A leaf's state comes from its proofs; a flow (need with children) aggregates its
-sub-needs. ``HOLE`` (no proof) is deliberately not a failure. It is an honest gap.
+A need's state comes from its proofs. ``HOLE`` (no proof) is deliberately not a failure. It is an honest gap.
 """
 
 from __future__ import annotations
@@ -11,25 +10,17 @@ import sys
 from dataclasses import dataclass, fields, replace
 from datetime import date
 from enum import StrEnum
-from itertools import pairwise
 
 from .adapters import (
-    AcceptAdapter,
     Adapter,
     Enumerable,
     EvalGateAdapter,
-    External,
-    GherkinAdapter,
     Inventoried,
     OutcomeAdapter,
-    PlaywrightAdapter,
     ProofResult,
-    PrototypeAdapter,
-    PytestAdapter,
     SourceAdapter,
     StorybookAdapter,
     ViewsAdapter,
-    VitestAdapter,
 )
 from .dedup import similarity
 from .model import (
@@ -47,7 +38,6 @@ from .model import (
     NeedState,
     Principle,
     PrincipleState,
-    ProofKind,
     ProofState,
     QuestionState,
     Release,
@@ -70,23 +60,6 @@ from .views import unreachable as unreachable_count
 #: payload is another need id. Resolved by the :class:`Resolver` itself, not a config adapter,
 #: so it never appears in ``[proofs.*]``; a ``[proofs.need]`` block would be shadowed by this.
 _NEEDREF = "need"
-
-
-def proof_kind(adapter: Adapter) -> ProofKind | None:
-    """The :class:`ProofKind` an adapter resolves, or None for kinds with no named group (#78)."""
-    if isinstance(adapter, External):
-        return proof_kind(adapter.inner)
-    if isinstance(adapter, GherkinAdapter | PlaywrightAdapter | PytestAdapter | VitestAdapter):
-        return ProofKind.TEST
-    if isinstance(adapter, EvalGateAdapter):
-        return ProofKind.EVAL
-    if isinstance(adapter, OutcomeAdapter):
-        return ProofKind.OBSERVED
-    if isinstance(adapter, AcceptAdapter):
-        return ProofKind.ACCEPT
-    if isinstance(adapter, PrototypeAdapter):
-        return ProofKind.PROTOTYPE
-    return None
 
 
 def _text_warnings(need: Need) -> list[str]:
@@ -129,24 +102,6 @@ def evidence_age_days(need: Need, today: date) -> int | None:
     """Days since the newest ``observed_at``; None when no source carries one (#58)."""
     dates = _observed_dates(need)
     return (today - max(dates)).days if dates else None
-
-
-def importance_revisit_due(need: Need, today: date, max_age_days: int) -> bool:
-    """Whether a need's importance should be revisited, for ``plan --revisit`` (#59).
-
-    Due when the need has an importance set but it is either never dated (no ``importance_set_at``)
-    or last set more than ``max_age_days`` ago. A need with no importance is never due. There is
-    nothing to revisit. A malformed date is treated as not-due (the lint warning owns that defect).
-    """
-    if need.importance is None:
-        return False
-    when = need.importance_set_at
-    if when is None:
-        return True
-    try:
-        return (today - date.fromisoformat(when)).days > max_age_days
-    except ValueError:
-        return False
 
 
 def _resolve_proof(locator: str, adapters: dict[str, Adapter]) -> ProofResult:
@@ -195,7 +150,7 @@ def _warrant_warnings(need: Need, result: NeedResult) -> list[str]:
     leaf with no :class:`~prodc.model.Attestation` is trusted blindly. Surface that so a
     reviewer can confirm the link, without the tool pretending to prove semantic fit.
     """
-    if need.children or not need.proofs or result.state is not NeedState.DELIVERED:
+    if not need.proofs or result.state is not NeedState.DELIVERED:
         return []
     att = need.attestation
     if att is None:
@@ -483,19 +438,11 @@ class Resolver:
             return self._cache[need_id]
         need = self._by_id[need_id]
         if need_id in self._visiting:  # cycle: stop and report
-            return NeedResult(need, NeedState.BROKEN, detail=["cycle in children"])
+            return NeedResult(need, NeedState.BROKEN, detail=["cycle in need: proofs"])
         self._visiting.add(need_id)
         result = self._compute(need)
         self._visiting.discard(need_id)
-        if need.children:
-            if result.state is NeedState.DELIVERED:
-                kids = [self.resolve(c.id).confidence for c in need.children]
-                known = [k for k in kids if k is not None]
-                if known:
-                    result.confidence = min(known, key=_CONFIDENCE_ORDER.index)
-                    result.confidence_detail = ["lowest confidence of the flow's steps"]
-        else:
-            result.confidence, result.confidence_detail = leaf_confidence(need, result)
+        result.confidence, result.confidence_detail = leaf_confidence(need, result)
         if need.path is not None and need.path.proof is not None:
             result.path_state = self._resolve_one(need.path.proof).state
         view_warnings, result.path_count = _path_view_warnings(need, self._adapters)
@@ -510,7 +457,7 @@ class Resolver:
             + _outcome_warnings(need, result)
             + result.warnings
         )
-        if not need.children and result.state is not NeedState.DELIVERED:
+        if result.state is not NeedState.DELIVERED:
             result.blocked_by = self._unmet(need)
         self._cache[need_id] = result
         return result
@@ -533,7 +480,7 @@ class Resolver:
         return out
 
     def _compute(self, need: Need) -> NeedResult:
-        result = self._aggregate_children(need) if need.children else self._resolve_leaf(need)
+        result = self._resolve_leaf(need)
         gap = need.look_gap
         if gap is not None and result.state is NeedState.DELIVERED:
             result.state = NeedState.PENDING
@@ -607,8 +554,7 @@ class Resolver:
 
     def _resolve_leaf(self, need: Need) -> NeedResult:
         if not need.proofs:
-            reason = [need.expects.awaiting] if need.expects is not None else []
-            return NeedResult(need, NeedState.HOLE, detail=reason)
+            return NeedResult(need, NeedState.HOLE)
         results = [self._resolve_one(p) for p in need.proofs]
         detail = [
             f"{p} → {r.state.value}{'*' if r.declared else ''} ({r.detail})"
@@ -627,56 +573,6 @@ class Resolver:
         declared_only = state is NeedState.DELIVERED and all(r.declared for r in results)
         return NeedResult(
             need, state, delivered, len(results), declared, detail, declared_only=declared_only
-        )
-
-    def _aggregate_children(self, need: Need) -> NeedResult:
-        warnings: list[str] = []
-        child_states: list[NeedState] = []
-        child_results: list[NeedResult] = []
-        declared = False
-        for c in need.children:
-            if c.id not in self._by_id:
-                warnings.append(f"unknown child id '{c.id}'")
-                continue
-            cr = self.resolve(c.id)
-            child_states.append(cr.state)
-            child_results.append(cr)
-            declared = declared or cr.declared
-        delivered = sum(1 for s in child_states if s is NeedState.DELIVERED)
-        total = len(child_states)
-        # The flow's own between-steps (seam) behaviour, if it declares one (#44).
-        seam_results = [_resolve_proof(p, self._adapters) for p in need.seam]
-        seam_states = [r.state for r in seam_results]
-        seam_green = all(s is ProofState.DELIVERED for s in seam_states)  # vacuously true if none
-        declared = declared or any(
-            r.declared for r in seam_results if r.state is ProofState.DELIVERED
-        )
-        detail = [f"{delivered} of {total} sub-needs delivered"]
-        detail += [
-            f"seam {p} → {r.state.value}{'*' if r.declared else ''} ({r.detail})"
-            for p, r in zip(need.seam, seam_results, strict=True)
-        ]
-        if any(s is NeedState.BROKEN for s in child_states) or ProofState.BROKEN in seam_states:
-            state = NeedState.BROKEN
-        elif any(s is NeedState.UNRESOLVED for s in child_states) or (
-            ProofState.UNRESOLVED in seam_states
-        ):
-            state = NeedState.UNRESOLVED
-        elif total and delivered == total and seam_green:
-            # a flow is DELIVERED only when every step is AND its seam proof is green
-            state = NeedState.DELIVERED
-        elif not child_states or (all(s is NeedState.HOLE for s in child_states) and not need.seam):
-            state = NeedState.HOLE
-        else:
-            state = NeedState.PENDING
-        # A flow rests on declared proofs only when every step and every seam proof does (#103).
-        declared_only = (
-            state is NeedState.DELIVERED
-            and all(cr.declared_only for cr in child_results)
-            and all(r.declared for r in seam_results)
-        )
-        return NeedResult(
-            need, state, delivered, total, declared, detail, warnings, declared_only=declared_only
         )
 
 
@@ -751,16 +647,6 @@ class Summary:
     questions: QuestionCounts = QuestionCounts()  # leaf needs read as research questions (PD-22)
 
     @property
-    def must_hole(self) -> int:
-        """Deprecated, removed in 0.12: every need is needed, so this is :attr:`hole`."""
-        return self.hole
-
-    @property
-    def must_evidence(self) -> EvidenceCounts:
-        """Deprecated, removed in 0.12: every need is needed, so this is :attr:`evidence`."""
-        return self.evidence
-
-    @property
     def coverage(self) -> float:
         """Fraction DELIVERED, of needs that could be read.
 
@@ -775,9 +661,7 @@ class Summary:
 def summarize(results: list[NeedResult]) -> Summary:
     """Roll a resolved board up into its gap counts, over LEAF needs only.
 
-    A flow (a need with ``children``) is a roll-up view of its leaves, so counting it in the
-    denominator too would double-count every flow (#43). Coverage is the leaves; a flow's own
-    state is reported separately, never added on top of the children it aggregates.
+    Only needs that count toward coverage are summed.
     """
     leaves = [r for r in results if r.need.counts_toward_coverage]
     states = [question_state(r) for r in leaves]
@@ -883,15 +767,13 @@ def proof_suggestions(
     does not prove a need (#100).
     An outcome or evalgate key rarely shares words with the need text, so when one of those is
     named by ``kind`` every key is offered, ranked by text score but not cut by ``min_score`` (#76).
-    A need with ``expects`` set looks only in adapters of that proof kind (#78).
     """
-    # (adapter name, its ids, offer every id uncut, the proof kind it resolves)
-    inventories: list[tuple[str, list[str], bool, ProofKind | None]] = [
+    # (adapter name, its ids, offer every id uncut)
+    inventories: list[tuple[str, list[str], bool]] = [
         (
             name,
             ad.inventory(),
             name == kind and isinstance(ad, (OutcomeAdapter, EvalGateAdapter)),
-            proof_kind(ad),
         )
         for name, ad in adapters.items()
         if isinstance(ad, Inventoried)
@@ -903,22 +785,14 @@ def proof_suggestions(
     ]
     out: list[ProofSuggestion] = []
     for r in results:
-        if r.state is not NeedState.HOLE or r.need.children:
+        if r.state is not NeedState.HOLE:
             continue
         scored: list[ProofSuggestion] = []
-        for name, ids, by_kind, pk in inventories:
-            # a need that declares what it awaits looks only in that kind of inventory (#78), and
+        for name, ids, uncut in inventories:
             # a named eval or outcome inventory is offered whole (#76)
-            if kind is None and r.need.expects is not None and pk is not r.need.expects:
-                continue
-            ungated = by_kind or (
-                kind is None
-                and r.need.expects in (ProofKind.EVAL, ProofKind.OBSERVED)
-                and pk is r.need.expects
-            )
             for inv in ids:
                 score = similarity(r.need.text, _matchable(inv))
-                if ungated or score >= min_score:
+                if uncut or score >= min_score:
                     scored.append(ProofSuggestion(r.need, name, f"{name}:{inv}", score))
         scored.sort(key=lambda s: (-s.score, s.locator))
         out.extend(scored[:top])
@@ -954,7 +828,7 @@ def relink_suggestions(
     """
     out: list[RelinkSuggestion] = []
     for r in results:
-        if r.state is not NeedState.BROKEN or r.need.children:
+        if r.state is not NeedState.BROKEN:
             continue
         for proof in r.need.proofs:
             if _resolve_proof(proof, adapters).state is not ProofState.BROKEN:
@@ -1003,7 +877,7 @@ _UNPLANNED = sys.maxsize
 
 def _rank_key(
     r: NeedResult, recurrence_counts: dict[str, int], now: frozenset[str] = frozenset()
-) -> tuple[int, int, int, int, int, int, int, str]:
+) -> tuple[int, int, int, int, int, int, str]:
     """Pure ordering over recorded inputs only. Never a conjured score (#34).
 
     0. now: a need in the now-set (see :func:`now_ids`) sorts before every other need. With no
@@ -1015,8 +889,7 @@ def _rank_key(
     4. evidence kind: a real `interview` outranks `proxy`/`internal`/opinion at the same
        state, because a user actually asked. This is what reorders the author's guesses.
     5. recurrence: how many clients share this baseline (#51). Breadth of demand is a
-       first-order, objective signal, so it outranks the author's importance guess.
-    6. `importance` (deprecated): the author's optional ordinal, higher first.
+       first-order, objective signal.
 
     The now tier is a plan tier only: :func:`state_priority` and the ``status`` sort do not use it.
     """
@@ -1028,7 +901,6 @@ def _rank_key(
     kind = r.need.strongest_kind
     kind_rank = list(SourceKind).index(kind) if kind is not None else len(SourceKind)
     recurrence_rank = -recurrence_counts.get(r.need.id, 0)
-    importance_rank = -(r.need.importance or 0)
     return (
         now_rank,
         broken_rank,
@@ -1036,7 +908,6 @@ def _rank_key(
         state_priority(r),
         kind_rank,
         recurrence_rank,
-        importance_rank,
         r.need.id,
     )
 
@@ -1239,17 +1110,13 @@ def release_gate(
 def _strict_reasons(
     result: NeedResult, by_id: dict[str, NeedResult], ai_counts: bool
 ) -> list[GateReason]:
-    """The strict rules a DELIVERED need breaks; a flow breaks what any of its steps breaks."""
-    leaves = [result]
+    """The strict rules a DELIVERED need breaks."""
     found: set[GateReason] = set()
-    while leaves:
-        r = leaves.pop()
-        leaves += [by_id[c.id] for c in r.need.children if c.id in by_id]
-        if r.declared_only:
-            found.add(GateReason.DECLARED_ONLY)
-        warnings = _warrant_warnings(r.need, r)
-        if any(not (ai_counts and is_ai_attested_warning(w)) for w in warnings):
-            found.add(GateReason.UNATTESTED)
+    if result.declared_only:
+        found.add(GateReason.DECLARED_ONLY)
+    warnings = _warrant_warnings(result.need, result)
+    if any(not (ai_counts and is_ai_attested_warning(w)) for w in warnings):
+        found.add(GateReason.UNATTESTED)
     return [reason for reason in GateReason if reason in found]
 
 
@@ -1272,7 +1139,7 @@ def role_report(
                 by_role[r.need.role].append(r)
         elif r.need.who is not None:
             # a person is named but plays no declared role: the flag symmetric to an
-            # ungoaled need. A need with neither who nor role (e.g. a bare flow) is not a
+            # ungoaled need. A need with neither who nor role is not a
             # person with a missing role, so it is not listed here.
             unroled.append(r)
     coverage = [(p, summarize(by_role[p.id])) for p in roles]
@@ -1505,85 +1372,6 @@ def orphaned_decisions(decisions: list[Decision], needs: list[Need]) -> list[Dec
     return out
 
 
-@dataclass(frozen=True)
-class Contradiction:
-    """Two needs in tension: clients wanting opposite things. ``unresolved`` = both still live.
-
-    The ``contradicts`` relation is symmetric and the model carries it on both needs, so a pair is
-    unordered (``a.id < b.id``). It is *unresolved* while neither need has left the board: the
-    tension the product vision has not yet decided. Withdrawing one side (typically ``out_of_scope``
-    citing the principle that decides) resolves it. This is the structural home for "clients want
-    opposite things; the vision decides" (#B).
-    """
-
-    a: Need
-    b: Need
-    unresolved: bool  # both live (not withdrawn, not a staged draft): the vision hasn't decided
-
-
-def _contradiction_live(need: Need) -> bool:
-    """On the board for contradiction purposes: not decided-against, not a staged draft."""
-    return not need.is_withdrawn and not need.draft
-
-
-def contradictions(needs: list[Need]) -> list[Contradiction]:
-    """The symmetric ``contradicts`` pairs across ``needs``, each flagged ``unresolved`` when live.
-
-    Reads the relation off the (already symmetric) model, so a pair surfaces from either need's
-    ``contradicts``; pairs are deduped and unordered. A target not present in ``needs`` is skipped,
-    so a scoped subset never raises. Pass the whole ``model.needs`` to judge resolution honestly
-    (a withdrawn side is what resolves a pair, and a board-filtered list would have dropped it).
-    """
-    by_id = {n.id: n for n in needs}
-    seen: set[frozenset[str]] = set()
-    out: list[Contradiction] = []
-    for n in needs:
-        for t in n.contradicts:
-            if t == n.id or t not in by_id:
-                continue
-            key = frozenset({n.id, t})
-            if key in seen:
-                continue
-            seen.add(key)
-            a, b = (n, by_id[t]) if n.id < t else (by_id[t], n)
-            out.append(Contradiction(a, b, _contradiction_live(a) and _contradiction_live(b)))
-    out.sort(key=lambda c: (c.a.id, c.b.id))
-    return out
-
-
-@dataclass(frozen=True)
-class Handoff:
-    """A derived step in a cross-role journey: one flow child hands off to the next (#52)."""
-
-    flow: Need
-    from_need: Need
-    to_need: Need
-    from_role: str
-    to_role: str
-
-
-def handoffs(needs: list[Need]) -> list[Handoff]:
-    """Derive the cross-role handoffs in every flow from its ordered ``children`` (#52).
-
-    A handoff is a consecutive pair of a flow's children whose ``role`` differs: the point in
-    the journey where one person's work passes to the next (Patton's backbone, read as an
-    ordered story map). It keys on ``role``, not ``who``, so it does not fire on the file-level
-    ``who`` (a person) that every need in a file shares (the noise #52's follow-up flagged). A
-    file-level ``role:`` is fine: it is still an archetype chosen once, on purpose (#96). No new
-    edge type: the order already in ``children`` is the sequence.
-    """
-    by_id = {n.id: n for n in needs}
-    out: list[Handoff] = []
-    for flow in needs:
-        if not flow.children:
-            continue
-        steps = [by_id[c.id] for c in flow.children if c.id in by_id]
-        for a, b in pairwise(steps):
-            if a.role and b.role and a.role != b.role:
-                out.append(Handoff(flow, a, b, a.role, b.role))
-    return out
-
-
 def applicable_needs(needs: list[Need], client: str) -> list[Need]:
     """The needs in force for one client: its own variants, plus every shared baseline
     it has not specialised.
@@ -1600,69 +1388,6 @@ def applicable_needs(needs: list[Need], client: str) -> list[Need]:
             out.append(n)  # this client's own needs/variants
         elif n.client is None and n.variant_of is None and n.id not in overridden:
             out.append(n)  # a shared baseline this client hasn't specialised
-    return out
-
-
-def flow_orphan_warnings(needs: list[Need]) -> set[str]:
-    """Leaf needs that belong to no flow: the seam-coverage analogue of orphan proofs (#44).
-
-    A product feels half-baked at the seams (the walk *between* stories), which only a flow
-    (a need with children) scores. Once any flow exists, a leaf referenced by no flow is a
-    gap in that seam coverage. With no flows at all this is silent: there's no seam to miss.
-    """
-    flows = [n for n in needs if n.children]
-    if not flows:
-        return set()
-    in_a_flow: set[str] = set()
-    for flow in flows:
-        in_a_flow.update(c.id for c in flow.children)
-    return {n.id for n in needs if not n.children and n.id not in in_a_flow}
-
-
-def flow_step_warnings(needs: list[Need], steps: tuple[str, ...]) -> list[tuple[str, str]]:
-    """Judgment-level hygiene on a flow's steps, once a ``[flows].steps`` vocabulary exists (#90).
-
-    Opt-in: silent when no vocabulary is declared. A board with no steps has no journey to
-    grade. Membership (a step word that isn't in the vocab) is the loader's hard error; this
-    catches the *shape* of the journey, keyed by flow id, as warnings:
-
-    - **never terminal**: a flow with stepped edges but none carrying the terminal step. The
-      journey never ends (Patton: the story must end). The message names the configured word.
-    - **out of order**: stepped edges whose rank decreases along ``children``. The map runs
-      backwards. Warned once per flow.
-    - **mixed bare/stepped**: a flow where some edges carry a step and some don't. A use case
-      with a hole, which would otherwise pass clean.
-
-    A flow with zero stepped edges is exempt: it's a plain flow, not a use case (#90), and
-    warning it would punish every existing board the moment a vocabulary is declared.
-    """
-    if not steps:
-        return []
-    terminal = steps[-1]
-    rank = {s: i for i, s in enumerate(steps)}
-    out: list[tuple[str, str]] = []
-    for flow in needs:
-        if not flow.children:
-            continue
-        stepped = [c for c in flow.children if c.step is not None]
-        if not stepped:
-            continue  # a plain flow, not a use case: exempt
-        if len(stepped) != len(flow.children):
-            bare = next(c.id for c in flow.children if c.step is None)
-            out.append(
-                (flow.id, f"edge {bare!r} has no step while siblings do (a use case with a hole)")
-            )
-        if not any(c.step == terminal for c in stepped):
-            out.append(
-                (
-                    flow.id,
-                    f"no edge carries the terminal step {terminal!r}: the journey never ends; "
-                    "add it or drop the steps",
-                )
-            )
-        ranks = [rank[c.step] for c in stepped if c.step in rank]
-        if any(b < a for a, b in pairwise(ranks)):
-            out.append((flow.id, "steps run out of order; reorder children or re-step the edges"))
     return out
 
 

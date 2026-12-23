@@ -168,7 +168,7 @@ class Candidate:
     issue: Issue
     need: Need  # the best-ranked now-set need the issue cites
     need_rank: int  # that need's 1-based position in ``prodc plan``
-    why: str  # "PD-17 is rank 1 in release R1: must, HOLE, primary:Jorge"
+    why: str  # "PD-17 is rank 1 in release R1: HOLE, primary:Jorge"
 
 
 @dataclass(frozen=True)

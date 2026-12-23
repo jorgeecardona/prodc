@@ -22,11 +22,9 @@ R1 = Release(id="R1", text="first")
 R2 = Release(id="R2", text="second")
 
 
-def _need(
-    nid: str, release: str | None = None, proof: str | None = None, *, must: bool = False
-) -> Need:
+def _need(nid: str, release: str | None = None, proof: str | None = None) -> Need:
     proofs = (f"{proof}:x",) if proof else ()
-    return Need(id=nid, text=nid, release=release, proofs=proofs, must=must)
+    return Need(id=nid, text=nid, release=release, proofs=proofs)
 
 
 def _results(*needs: Need) -> list[NeedResult]:
@@ -39,7 +37,7 @@ def _order(results: list[NeedResult], releases: list[Release]) -> list[str]:
 
 def test_no_releases_keeps_the_old_order() -> None:
     results = _results(
-        _need("A", "R2"), _need("B", must=True), _need("C", proof="bad"), _need("D", proof="ok")
+        _need("A", "R2"), _need("B"), _need("C", proof="bad"), _need("D", proof="ok")
     )
     assert current_release(results, []) is None
     assert now_ids(results, []) == frozenset()
@@ -47,10 +45,10 @@ def test_no_releases_keeps_the_old_order() -> None:
 
 
 def test_first_release_done_advances_to_the_next() -> None:
-    results = _results(_need("A", "R1", "ok"), _need("B", "R2"), _need("C", must=True))
+    results = _results(_need("A", "R1", "ok"), _need("B", "R2"), _need("C"))
     assert current_release(results, [R1, R2]) == R2
     assert now_ids(results, [R1, R2]) == {"B"}
-    assert _order(results, [R1, R2])[0] == "B"  # ahead of the must-HOLE outside the release
+    assert _order(results, [R1, R2])[0] == "B"  # ahead of the HOLE outside the release
 
 
 def test_broken_outside_the_release_is_now() -> None:

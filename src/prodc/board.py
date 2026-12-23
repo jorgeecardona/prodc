@@ -2,7 +2,7 @@
 
 `prodc status`, `prodc report` (markdown), and `prodc report --format html` each need the
 same thing: resolve every need, roll it up, and compute the per-goal / per-release / per-role
-coverage, the handoffs, the recurrence, and the orphan proofs. They used to do that gather
+coverage, the recurrence, and the orphan proofs. They used to do that gather
 three separate times, which is how the three outputs could silently drift. :func:`gather` does
 it once and returns a :class:`ResolvedBoard`; the renderers format that struct. :func:`warrant`
 and :func:`need_payload` are the one user-signal string and the one Need-to-dict serialiser the
@@ -30,18 +30,15 @@ from .model import (
     is_research_board,
 )
 from .status import (
-    Handoff,
     PrincipleReport,
     Recurrence,
     Summary,
     evidence_age_days,
     goal_report,
-    handoffs,
     is_ai_attested_warning,
     last_observed,
     orphans,
     principle_report,
-    proof_kind,
     recurrence,
     release_report,
     resolve,
@@ -61,33 +58,6 @@ def _duplicate_warnings(results: list[NeedResult], needs: list[Need], threshold:
             by_id[pair.a.id].warnings.append(msg_a)
         if pair.b.id in by_id:
             by_id[pair.b.id].warnings.append(msg_b)
-
-
-def _importance_warnings(results: list[NeedResult], cfg: Config) -> None:
-    """Flag importance values off the rubric, or set long ago / never dated (#59)."""
-    today = date.today()
-    for r in results:
-        imp = r.need.importance
-        if imp is None:
-            continue
-        if cfg.importance_levels and imp not in cfg.importance_levels:
-            allowed = ", ".join(str(n) for n in sorted(cfg.importance_levels))
-            r.warnings.append(f"importance {imp} is off the declared scale ({allowed}) (#59)")
-            continue
-        when = r.need.importance_set_at
-        if when is None:
-            r.warnings.append(
-                "importance set but no revisit date (`set importance` stamps one) (#59)"
-            )
-        elif cfg.importance_revisit_days is not None:
-            try:
-                days = (today - date.fromisoformat(when)).days
-            except ValueError:
-                days = None
-            if days is not None and days > cfg.importance_revisit_days:
-                r.warnings.append(
-                    f"importance set {days}d ago (> {cfg.importance_revisit_days}d). Revisit (#59)"
-                )
 
 
 def draft_age_warning(draft_added: str | None, max_days: int | None) -> str | None:
@@ -185,38 +155,21 @@ def _ai_attestation_policy(results: list[NeedResult], cfg: Config) -> None:
         r.warnings[:] = [w for w in r.warnings if not is_ai_attested_warning(w)]
 
 
-def _expects_warnings(results: list[NeedResult], cfg: Config) -> None:
-    """Warn when a need declares the proof kind it awaits but is wired to other kinds (#78)."""
-    for r in results:
-        want = r.need.expects
-        if want is None or not r.need.proofs:
-            continue
-        names = [p.partition(":")[0] for p in r.need.proofs]
-        kinds = {proof_kind(cfg.adapters[n]) for n in names if n in cfg.adapters}
-        if want not in kinds:
-            wired = ", ".join(sorted({n for n in names}))
-            r.warnings.append(
-                f"expects {want.with_article} proof, but its proofs resolve through: {wired} (#78)"
-            )
-
-
 def annotate_need_warnings(results: list[NeedResult], needs: list[Need], cfg: Config) -> None:
     """Append every per-need hygiene warning, in one fixed order (#81).
 
     ``status`` and ``lint`` both call this, so a warning on a need reads the same under either.
-    Warnings about the model rather than one need (principles, decisions, tags, flow steps, a
-    contradiction) are not per-need and stay in ``lint``.
+    Warnings about the model rather than one need (principles, decisions) are not per-need and
+    stay in ``lint``.
     """
     annotate_board_warnings(results, needs)
     _duplicate_warnings(results, needs, cfg.duplicate_threshold)
     _variant_warnings(results, needs, cfg.duplicate_threshold)
     _stale_warnings(results, cfg)
     _who_warnings(results, needs, cfg.duplicate_threshold)
-    _importance_warnings(results, cfg)
     _draft_age_warnings(results, cfg)
     _declared_only_warnings(results)
     _anchor_warnings(results, cfg)
-    _expects_warnings(results, cfg)
     _ai_attestation_policy(results, cfg)
 
 
@@ -296,17 +249,14 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
             "description": need.description,
             "state": r.state.value,
             "confidence": r.confidence.value if r.confidence else None,
-            "must": need.must,
             "who": need.who or "(unassigned)",
             "client": need.client,
             "opinion": need.is_opinion,
             "warrant": need.warrant,
-            "importance": need.importance,
             "goal": need.goal,
             "release": need.release,
             "milestone": need.release,
             "claim": need.claim,
-            "expects": need.expects.value if need.expects else None,
             "answer": need.answer.value if need.answer else None,
             "withdrawn": (
                 {
@@ -320,8 +270,6 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
                 else None
             ),
             "proofs": list(need.proofs),
-            "contradicts": list(need.contradicts),
-            "tags": list(need.tags),
             "detail": list(r.detail),
             "warnings": list(r.warnings),
             "attestation": (
@@ -364,7 +312,6 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
         "role": need.role,
         "text": need.text,
         "description": need.description,
-        "must": need.must,
         "state": r.state.value,
         "grounds": r.state.value,
         "warrant": warrant(need),
@@ -377,8 +324,6 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
         "product": need.product,
         "draft": need.draft,
         "stage": need.stage.value,
-        "contradicts": list(need.contradicts),
-        "tags": list(need.tags),
         "path": path_payload(r),
         "outcome": (
             {
@@ -392,7 +337,6 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
         ),
         "confidence": r.confidence.value if r.confidence else None,
         "confidence_detail": list(r.confidence_detail),
-        "expects": need.expects.value if need.expects else None,
         "answer": need.answer.value if need.answer else None,
         "awaits": list(need.awaits),
         "blocked_by": list(r.blocked_by),
@@ -407,8 +351,6 @@ def need_payload(r: NeedResult, *, flavor: Literal["board", "html"] = "board") -
             if need.withdrawn
             else None
         ),
-        "importance": need.importance,
-        "importance_set_at": need.importance_set_at,
         "claim": need.claim,
         "attestation": (
             {
@@ -444,7 +386,6 @@ class ResolvedBoard:
     rel_cov: list[tuple[Release, Summary]]
     role_cov: list[tuple[Role, Summary]]
     unroled: list[NeedResult]
-    handoffs: list[Handoff]
     recurrence: list[Recurrence]
     orphans: dict[str, list[str]]
     principles: list[PrincipleReport]  # over the whole model: declined needs are off the board
@@ -464,7 +405,7 @@ def gather(
     before calling and passes the result); it defaults to the whole model. ``annotate_warnings``
     appends every per-need warning (:func:`annotate_need_warnings`, #81), as ``status`` and
     ``lint`` do. The markdown/HTML reports leave it off.
-    The declared goals/releases/roles come from ``model``; the recurrence/handoffs/orphans views
+    The declared goals/releases/roles come from ``model``; the recurrence/orphans views
     are computed over the resolved ``needs``. The principle report reads the whole ``model.needs``:
     the needs declined under a principle are withdrawn, so the filtered ``needs`` never holds them.
     """
@@ -484,7 +425,6 @@ def gather(
         rel_cov=rel_cov,
         role_cov=role_cov,
         unroled=unroled,
-        handoffs=handoffs(use_needs),
         recurrence=recurrence(use_needs),
         orphans=orphans(use_needs, cfg.adapters),
         principles=principle_report(list(model.needs), list(model.principles), cfg.adapters),

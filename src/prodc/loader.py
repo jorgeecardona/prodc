@@ -1,8 +1,8 @@
 """Load need files (YAML) into :class:`~prodc.model.Need` objects.
 
 A file-level ``who``/``client`` default every need in it; a need may override either.
-IDs are globally unique (children reference ids across files), so a duplicate is a
-:class:`LoaderError`. A flow (need with ``children``) must not also carry ``proofs``.
+IDs are globally unique, so a duplicate is a :class:`LoaderError`. A need field or top-level key
+that 0.12 removed is a :class:`LoaderError` too, with the file and line to delete.
 """
 
 from __future__ import annotations
@@ -21,14 +21,12 @@ import yaml
 from .catalog import find as find_catalog_entry
 from .catalog import reserved_pack
 from .config import Config
-from .deprecation import deprecation
 from .issues import read_issues
 from .model import (
     RESOURCE_PREFIX,
     Answer,
     Attestation,
     AttestationKind,
-    Child,
     Decision,
     Goal,
     LookVerdict,
@@ -37,14 +35,12 @@ from .model import (
     NeedPath,
     Outcome,
     Principle,
-    ProofKind,
     ProofState,
     Release,
     Role,
     Source,
     SourceKind,
     Stage,
-    Term,
     Verdict,
     Withdrawal,
     WithdrawalKind,
@@ -82,17 +78,6 @@ def _opt_str(value: object, where: str) -> str | None:
     if isinstance(value, datetime.date):
         return value.isoformat()
     return _as_str(value, where)
-
-
-def _opt_importance(value: object, where: str) -> int | None:
-    if value is None:
-        return None
-    # bool is a subclass of int. Reject it so ``importance: true`` is not read as 1.
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise LoaderError(f"{where}: expected a positive integer ordinal")
-    if value < 1:
-        raise LoaderError(f"{where}: expected a positive integer ordinal, got {value}")
-    return value
 
 
 def _as_bool(value: object, where: str) -> bool:
@@ -278,18 +263,6 @@ def _stage(raw: object, draft: bool, where: str) -> Stage:
     return stage
 
 
-def _expects(raw: object, where: str) -> ProofKind | None:
-    """Parse ``expects: test|eval|observed|accept|prototype`` into a :class:`ProofKind` (#78)."""
-    if raw is None:
-        return None
-    name = _as_str(raw, where)
-    try:
-        return ProofKind(name)
-    except ValueError:
-        kinds = "|".join(k.value for k in ProofKind)
-        raise LoaderError(f"{where}: unknown proof kind {name!r} ({kinds})") from None
-
-
 def _answer(raw: object, where: str) -> Answer | None:
     """Parse ``answer: yes|no|inconclusive`` into an :class:`Answer`, validated like other enums.
 
@@ -376,21 +349,6 @@ def _source(raw: object, where: str) -> Source:
     )
 
 
-def _child(raw: object, where: str) -> Child:
-    """Parse one flow edge: a bare id string, or a ``{id, step}`` mapping (#90).
-
-    A bare ``US-050`` stays valid (``Child("US-050")`` with no step), so existing flows load
-    unchanged; a mapping adds the optional ``step`` the edge plays in the journey.
-    """
-    if isinstance(raw, str):
-        return Child(id=raw)
-    tbl = _as_mapping(raw, where)
-    return Child(
-        id=_as_str(tbl.get("id"), f"{where}.id"),
-        step=_opt_str(tbl.get("step"), f"{where}.step"),
-    )
-
-
 def _need(
     raw: object,
     where: str,
@@ -402,18 +360,13 @@ def _need(
     nid = _as_str(tbl.get("id"), f"{where}.id")
     text = _as_str(tbl.get("text"), f"{where}.text")
     description = _opt_str(tbl.get("description"), f"{where}.description")
-    must = _as_bool(tbl["must"], f"{where}.must") if "must" in tbl else False
     who = _opt_str(tbl.get("who"), f"{where}.who") or file_who
     role = _opt_str(tbl.get("role"), f"{where}.role") or file_role
     client = _opt_str(tbl.get("client"), f"{where}.client") or file_client
     variant_of = _opt_str(tbl.get("variant_of"), f"{where}.variant_of")
-    importance = _opt_importance(tbl.get("importance"), f"{where}.importance")
-    importance_set_at = _opt_str(tbl.get("importance_set_at"), f"{where}.importance_set_at")
     claim = _opt_str(tbl.get("claim"), f"{where}.claim")
     attestation = _attestation(tbl.get("attestation"), f"{where}.attestation")
     goal = _opt_str(tbl.get("goal"), f"{where}.goal")
-    release = _opt_str(tbl.get("release"), f"{where}.release")
-    expects = _expects(tbl.get("expects"), f"{where}.expects")
     product = _as_bool(tbl["product"], f"{where}.product") if "product" in tbl else True
     draft = _as_bool(tbl["draft"], f"{where}.draft") if "draft" in tbl else False
     stage = _stage(tbl.get("stage"), draft, f"{where}.stage")
@@ -436,14 +389,6 @@ def _need(
         _as_str(p, f"{where}.proofs[{i}]")
         for i, p in enumerate(_as_list(tbl.get("proofs"), f"{where}.proofs"))
     )
-    children = tuple(
-        _child(c, f"{where}.children[{i}]")
-        for i, c in enumerate(_as_list(tbl.get("children"), f"{where}.children"))
-    )
-    seam = tuple(
-        _as_str(s, f"{where}.seam[{i}]")
-        for i, s in enumerate(_as_list(tbl.get("seam"), f"{where}.seam"))
-    )
     not_duplicate_of = tuple(
         _as_str(d, f"{where}.not_duplicate_of[{i}]")
         for i, d in enumerate(_as_list(tbl.get("not_duplicate_of"), f"{where}.not_duplicate_of"))
@@ -452,18 +397,6 @@ def _need(
         _as_str(d, f"{where}.not_variant_of[{i}]")
         for i, d in enumerate(_as_list(tbl.get("not_variant_of"), f"{where}.not_variant_of"))
     )
-    contradicts = tuple(
-        _as_str(c, f"{where}.contradicts[{i}]")
-        for i, c in enumerate(_as_list(tbl.get("contradicts"), f"{where}.contradicts"))
-    )
-    tags = tuple(
-        _as_str(t, f"{where}.tags[{i}]")
-        for i, t in enumerate(_as_list(tbl.get("tags"), f"{where}.tags"))
-    )
-    terms = tuple(
-        _as_str(t, f"{where}.terms[{i}]")
-        for i, t in enumerate(_as_list(tbl.get("terms"), f"{where}.terms"))
-    )
     visual = _as_bool(tbl["visual"], f"{where}.visual") if "visual" in tbl else False
     verdicts = tuple(
         _verdict(v, f"{where}.verdicts[{i}]")
@@ -471,13 +404,6 @@ def _need(
     )
     if verdicts and not visual:
         raise LoaderError(f"{where} ({nid}): 'verdicts' is for a need with visual: true")
-    if children and proofs:
-        raise LoaderError(
-            f"{where} ({nid}): a flow (need with children) proves its steps via the "
-            "children's proofs and its between-steps behaviour via 'seam', not 'proofs'"
-        )
-    if seam and not children:
-        raise LoaderError(f"{where} ({nid}): 'seam' is for a flow; a leaf need uses 'proofs'")
 
     return Need(
         id=nid,
@@ -485,30 +411,20 @@ def _need(
         description=description,
         who=who,
         role=role,
-        must=must,
         sources=sources,
         proofs=proofs,
-        children=children,
-        seam=seam,
         client=client,
         variant_of=variant_of,
-        importance=importance,
         claim=claim,
         attestation=attestation,
         goal=goal,
-        release=release,
-        expects=expects,
         product=product,
         not_duplicate_of=not_duplicate_of,
         not_variant_of=not_variant_of,
-        contradicts=contradicts,
-        tags=tags,
-        terms=terms,
         visual=visual,
         verdicts=verdicts,
         path=path,
         outcome=outcome,
-        importance_set_at=importance_set_at,
         stage=stage,
         draft_added=draft_added,
         withdrawn=withdrawn,
@@ -541,21 +457,6 @@ def _release(raw: object, where: str) -> Release:
             _as_str(n, f"{where}.needs[{i}]")
             for i, n in enumerate(_as_list(tbl.get("needs"), f"{where}.needs"))
         ),
-    )
-
-
-def _term(raw: object, where: str) -> Term:
-    """Parse one ``glossary:`` entry: a term, what it means, and its optional scope (#72)."""
-    tbl = _as_mapping(raw, where)
-    scope = _opt_str(tbl.get("scope"), f"{where}.scope")
-    if scope is not None and scope != "global":
-        kind, _, ident = scope.partition(":")
-        if kind != "client" or not ident:
-            raise LoaderError(f"{where}.scope: must be 'global' or 'client:<id>', not {scope!r}")
-    return Term(
-        term=_as_str(tbl.get("term"), f"{where}.term"),
-        text=_as_str(tbl.get("text"), f"{where}.text"),
-        scope=None if scope in (None, "global") else scope,
     )
 
 
@@ -654,9 +555,7 @@ class _Loaded:
     roles: list[Role] = field(default_factory=list[Role])
     principles: list[Principle] = field(default_factory=list[Principle])
     decisions: list[Decision] = field(default_factory=list[Decision])
-    glossary: list[Term] = field(default_factory=list[Term])
     notices: list[str] = field(default_factory=list[str])
-    deprecations: list[str] = field(default_factory=list[str])
 
 
 @dataclass(frozen=True)
@@ -676,12 +575,11 @@ _WITHDRAWAL_SHAPE = _shape("reason date kind principle of")
 _FILE_SHAPE = _shape(
     "who client role",
     needs=_shape(
-        "id text description must who role client variant_of importance importance_set_at claim "
-        "goal release expects product draft stage draft_added answer awaits proofs seam "
-        "not_duplicate_of not_variant_of contradicts tags terms visual",
+        "id text description who role client variant_of claim "
+        "goal product draft stage draft_added answer awaits proofs "
+        "not_duplicate_of not_variant_of visual",
         verdicts=_shape("judge screenshot version verdict date score sha256"),
         sources=_SOURCE_SHAPE,
-        children=_shape("id step"),
         attestation=_shape("who date kind verdict comment"),
         withdrawn=_WITHDRAWAL_SHAPE,
         path=_shape("start outcome max_clicks proof"),
@@ -700,7 +598,6 @@ _FILE_SHAPE = _shape(
         "id text needs alternatives consequences principles decided_at draft draft_added awaits",
         withdrawn=_WITHDRAWAL_SHAPE,
     ),
-    glossary=_shape("term text scope"),
 )
 
 
@@ -727,9 +624,8 @@ def _unknown_keys(raw: object, shape: _Shape, where: str) -> list[str]:
     return out
 
 
-# Need fields 0.12 removes, with what to do instead. Each loads as before; a board that uses one
-# gets one line per field per run, not one per need.
-_DEPRECATED_NEED_FIELDS: dict[str, str] = {
+# Need fields 0.12 removed, with what to do after deleting the line.
+REMOVED_NEED_FIELDS: dict[str, str] = {
     "must": "every need is needed: put the order of work in milestones: needs:",
     "release": "list the need under milestones: needs:, in the order to do it",
     "tags": "use goal: or role:, or list the need under a milestone",
@@ -743,16 +639,39 @@ _DEPRECATED_NEED_FIELDS: dict[str, str] = {
 }
 
 
-def _deprecated_fields(tbl: Mapping[str, object], where: str) -> list[str]:
-    """One deprecation line per deprecated need field or top-level key the file uses."""
-    used: list[str] = []
-    for i, raw in enumerate(_as_list(tbl.get("needs"), f"{where}.needs")):
-        item = _as_mapping(raw, f"{where}.needs[{i}]")
-        used += [k for k in _DEPRECATED_NEED_FIELDS if k in item]
-    out = [deprecation(f"need field {k}", _DEPRECATED_NEED_FIELDS[k]) for k in dict.fromkeys(used)]
-    if "glossary" in tbl:
-        out.append(deprecation("glossary:", "define the word in the need text"))
-    return out
+def _refuse_removed(text: str, path: Path) -> None:
+    """Refuse a file that uses something 0.12 removed, naming every line to delete.
+
+    Raises:
+        LoaderError: one line per removed need field or ``glossary:`` block, with file and line.
+    """
+    # pyyaml ships no type for compose: the node tree is read through yaml.Node
+    root = cast("yaml.Node | None", yaml.compose(text, Loader=yaml.SafeLoader))  # pyright: ignore[reportUnknownMemberType]
+    if not isinstance(root, yaml.MappingNode):
+        return
+    found: list[str] = []
+    for key, value in cast("list[tuple[yaml.Node, yaml.Node]]", root.value):
+        name = str(cast("object", key.value))
+        if name == "glossary":
+            found.append(
+                f"{path}:{key.start_mark.line + 1}: 'glossary:' was removed in 0.12; "
+                "delete this block (define the word in the need text)"
+            )
+        if name != "needs" or not isinstance(value, yaml.SequenceNode):
+            continue
+        for need in cast("list[yaml.Node]", value.value):
+            if not isinstance(need, yaml.MappingNode):
+                continue
+            pairs = cast("list[tuple[yaml.Node, yaml.Node]]", need.value)
+            nid = next((str(cast("object", v.value)) for k, v in pairs if k.value == "id"), "?")
+            found += [
+                f"{path}:{k.start_mark.line + 1}: need {nid}: '{k.value}:' was removed in 0.12; "
+                f"delete this line ({REMOVED_NEED_FIELDS[str(cast('object', k.value))]})"
+                for k, _ in pairs
+                if k.value in REMOVED_NEED_FIELDS
+            ]
+    if found:
+        raise LoaderError("\n".join(found))
 
 
 def _deprecated_values(tbl: Mapping[str, object], where: str) -> list[str]:
@@ -821,6 +740,7 @@ def _load_file(path: Path, seen: dict[str, dict[str, Path]]) -> _Loaded:
         doc = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         raise LoaderError(yaml_error_message(where, text, exc)) from exc
+    _refuse_removed(text, path)
     out = _Loaded()
     if doc is None:
         return out
@@ -835,7 +755,7 @@ def _load_file(path: Path, seen: dict[str, dict[str, Path]]) -> _Loaded:
         if prior is not None:
             noun = "milestone" if kind == "release" else kind
             raise LoaderError(f"duplicate {noun} id {nid!r} in {where} and {prior.name}")
-        # A need, role, principle and decision share one id space: a child may name any of them.
+        # A need, role, principle and decision share one id space: so a reference names one thing.
         if kind in _SHARED_ID_KINDS:
             for other in _SHARED_ID_KINDS:
                 clash = seen[other].get(nid) if other != kind else None
@@ -873,30 +793,16 @@ def _load_file(path: Path, seen: dict[str, dict[str, Path]]) -> _Loaded:
         decision = _decision(raw, f"{where}.decisions[{i}]")
         _unique("decision", decision.id)
         out.decisions.append(decision)
-    for i, raw in enumerate(_as_list(tbl.get("glossary"), f"{where}.glossary")):
-        out.glossary.append(_term(raw, f"{where}.glossary[{i}]"))
     out.notices.extend(_unknown_keys(tbl, _FILE_SHAPE, where))
     out.notices.extend(_deprecated_values(tbl, where))
-    out.deprecations.extend(_deprecated_fields(tbl, where))
     return out
-
-
-def _check_glossary(glossary: list[Term]) -> None:
-    """A term has one entry per scope: a second one for the same scope is a typo you own (#72)."""
-    seen: set[tuple[str, str | None]] = set()
-    for t in glossary:
-        key = (t.term, t.scope)
-        if key in seen:
-            where = t.scope or "global"
-            raise LoaderError(f"duplicate glossary entry for term {t.term!r} in scope {where}")
-        seen.add(key)
 
 
 def load(config: Config) -> Model:
     """Read every prodc file once into a :class:`~prodc.model.Model`, then validate cross-refs.
 
     One loader for every noun: ids are unique within their kind, and each string reference
-    (``variant_of``, ``children``, ``goal``, ``release``, ``role``, a withdrawal's ``principle``) is
+    (``variant_of``, ``goal``, ``release``, ``role``, a withdrawal's ``principle``) is
     checked here as a hard error. A dangling reference to something declared in these files is a
     typo you own, not a runtime unknown. ``role`` is checked unconditionally like
     ``goal``/``release``: it is a new field, so (unlike free-text ``who``) there is no migration
@@ -919,16 +825,11 @@ def load(config: Config) -> Model:
         acc.roles.extend(f.roles)
         acc.principles.extend(f.principles)
         acc.decisions.extend(f.decisions)
-        acc.glossary.extend(f.glossary)
         acc.notices.extend(f.notices)
-        acc.deprecations.extend(f.deprecations)
     acc.needs = _check_machine_proofs(_check_verdicts(acc.needs, config), config)
     _check_variants(acc.needs)
-    _check_children(acc.needs)
     _check_awaits(acc.needs)
-    _check_contradicts(acc.needs)
     _check_ref(acc.needs, "goal", lambda n: n.goal, {g.id for g in acc.goals})
-    _check_ref(acc.needs, "release", lambda n: n.release, {r.id for r in acc.releases})
     _check_ref(acc.needs, "role", lambda n: n.role, {p.id for p in acc.roles})
     _check_ref(
         acc.needs,
@@ -937,13 +838,10 @@ def load(config: Config) -> Model:
         {a.id for a in acc.principles},
     )
     _check_withdrawal_of(acc.needs)
-    acc.releases, acc.needs = _plan(acc.releases, acc.needs)
+    acc.needs = _plan(acc.releases, acc.needs)
     _check_source_roles(acc.needs, acc.principles, {p.id for p in acc.roles})
     _check_decisions(acc.decisions, {n.id for n in acc.needs}, {p.id for p in acc.principles})
     _check_principle_scopes(acc.principles, config.principle_scopes)
-    _check_flow_steps(acc.needs, config.flow_steps)
-    acc.needs = _symmetrize_contradicts(acc.needs)
-    _check_glossary(acc.glossary)
     folder = read_issues(config.root, config.issue_globs)
     return Model(
         needs=tuple(acc.needs),
@@ -952,55 +850,33 @@ def load(config: Config) -> Model:
         roles=tuple(acc.roles),
         principles=tuple(acc.principles),
         decisions=tuple(acc.decisions),
-        glossary=tuple(acc.glossary),
         notices=tuple(acc.notices),
-        deprecations=tuple(dict.fromkeys(acc.deprecations)),
         issues=folder.issues,
         issues_skipped=folder.skipped,
     )
 
 
-def _plan(releases: list[Release], needs: list[Need]) -> tuple[list[Release], list[Need]]:
-    """Each release with its full ordered need list, and each need with its place in the plan.
-
-    A release lists its needs. A need with the deprecated ``release:`` field and no place in a
-    list goes after the listed ones, in file order.
+def _plan(releases: list[Release], needs: list[Need]) -> list[Need]:
+    """Each need with the release that lists it and its place in the plan.
 
     Raises:
-        LoaderError: for an unknown need id, a need listed twice, or a need whose ``release:``
-            names another release than the one that lists it.
+        LoaderError: for an unknown need id or a need listed twice.
     """
-    by_id = {n.id: n for n in needs}
-    listed: dict[str, str] = {}
+    by_id = {n.id for n in needs}
+    place: dict[str, tuple[str, int]] = {}
     for rel in releases:
         for nid in rel.needs:
             if nid not in by_id:
                 raise LoaderError(f"milestone {rel.id!r}: needs {nid!r} is not a known need id")
-            if nid in listed:
+            if nid in place:
                 raise LoaderError(
-                    f"need {nid!r} is listed twice under milestones: ({listed[nid]} and {rel.id})"
+                    f"need {nid!r} is listed twice under milestones: ({place[nid][0]} and {rel.id})"
                 )
-            own = by_id[nid].release
-            if own is not None and own != rel.id:
-                raise LoaderError(
-                    f"need {nid!r}: its release: is {own!r}, but milestone {rel.id!r} lists it"
-                )
-            listed[nid] = rel.id
-    full = [
-        replace(
-            rel,
-            needs=rel.needs
-            + tuple(n.id for n in needs if n.release == rel.id and n.id not in listed),
-        )
-        for rel in releases
-    ]
-    order = [(rel.id, nid) for rel in full for nid in rel.needs]
-    place = {nid: (rel_id, i) for i, (rel_id, nid) in enumerate(order)}
-    planned = [
+            place[nid] = (rel.id, len(place))
+    return [
         replace(n, release=place[n.id][0], plan_position=place[n.id][1]) if n.id in place else n
         for n in needs
     ]
-    return full, planned
 
 
 def load_needs(config: Config) -> list[Need]:
@@ -1036,15 +912,6 @@ def _check_source_roles(needs: list[Need], principles: list[Principle], known: s
                 )
 
 
-def _check_children(needs: list[Need]) -> None:
-    """Every id in a need's ``children`` must name a known need."""
-    known = {n.id for n in needs}
-    for need in needs:
-        for c in need.children:
-            if c.id not in known:
-                raise LoaderError(f"need {need.id!r}: child {c.id!r} is not a known need id")
-
-
 def _check_principle_scopes(principles: list[Principle], allowed: tuple[str, ...]) -> None:
     """Every principle's ``scope`` must be one declared in ``[principles].scopes`` (#88)."""
     allowed_set = set(allowed)
@@ -1054,27 +921,6 @@ def _check_principle_scopes(principles: list[Principle], allowed: tuple[str, ...
                 f"principle {p.id!r}: scope {p.scope!r} is not declared in "
                 f"[principles].scopes ({', '.join(allowed)})"
             )
-
-
-def _check_flow_steps(needs: list[Need], allowed: tuple[str, ...]) -> None:
-    """Every flow edge's ``step`` must be one declared in ``[flows].steps`` (#90).
-
-    Membership is integrity, not judgment. A mis-spelled step (``conlcude``) is a typo, the
-    same severity as an undeclared principle scope, so it is a hard load error. Because the
-    writer re-loads and reverts on ``LoaderError``, this also refuses to *write* a bad step.
-    Skipped entirely when no vocabulary is declared: a bare step stays free text, as it was
-    before this. Order and completeness are the lint's job, not the loader's.
-    """
-    if not allowed:
-        return
-    allowed_set = set(allowed)
-    for need in needs:
-        for c in need.children:
-            if c.step is not None and c.step not in allowed_set:
-                raise LoaderError(
-                    f"need {need.id!r}: child {c.id!r} step {c.step!r} is not declared in "
-                    f"[flows].steps ({', '.join(allowed)})"
-                )
 
 
 def _check_withdrawal_of(needs: list[Need]) -> None:
@@ -1161,37 +1007,6 @@ def _check_awaits(needs: list[Need]) -> None:
                 raise LoaderError(
                     f"need {need.id!r}: awaits {ref!r} has unknown answer {direction!r} ({answers})"
                 )
-
-
-def _check_contradicts(needs: list[Need]) -> None:
-    """Every id in a need's ``contradicts`` must name a known need, and never the need itself."""
-    known = {n.id for n in needs}
-    for need in needs:
-        for cid in need.contradicts:
-            if cid == need.id:
-                raise LoaderError(f"need {need.id!r}: contradicts itself")
-            if cid not in known:
-                raise LoaderError(f"need {need.id!r}: contradicts {cid!r} is not a known need id")
-
-
-def _symmetrize_contradicts(needs: list[Need]) -> list[Need]:
-    """Close the ``contradicts`` relation symmetrically: if A declares B, B contradicts A too.
-
-    The file stays single-declaration: declare the edge once, so the comment-safe writer never has
-    to touch two needs. The loaded model carries the full symmetric neighbour set on both
-    needs, so every reader (show, lint, the JSON payload) sees the one relation. Run after
-    :func:`_check_contradicts`, so every target id is known.
-    """
-    edges: dict[str, set[str]] = {n.id: set(n.contradicts) for n in needs}
-    for n in needs:
-        for t in n.contradicts:
-            edges[t].add(n.id)
-    return [
-        replace(n, contradicts=tuple(sorted(edges[n.id])))
-        if edges[n.id] != set(n.contradicts)
-        else n
-        for n in needs
-    ]
 
 
 def _check_variants(needs: list[Need]) -> None:

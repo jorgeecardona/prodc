@@ -31,7 +31,6 @@ needs:
     proofs: ["web:orders.feature#Done"]
   - id: H-1
     text: a must-have with no proof
-    must: true
     sources:
       - kind: secondary
         locator: issues.md#H-1
@@ -86,7 +85,6 @@ def test_json_has_summary_and_grounds_warrant(
     payload = json.loads(capsys.readouterr().out)
     assert code == 0
     assert payload["summary"]["total"] == 3
-    assert payload["summary"]["must_hole"] == payload["summary"]["hole"]  # deprecated key
     d1 = next(n for n in payload["needs"] if n["id"] == "D-1")
     assert d1["grounds"] == "delivered" and d1["warrant"] == "primary:John"
 
@@ -105,7 +103,6 @@ def test_json_summary_counts_needs_by_strongest_source(
         "opinion": 1,
         "machine_checked": 0,
     }
-    assert summary["must_evidence"] == summary["evidence"]  # deprecated key
 
 
 def test_min_coverage_gate_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -296,72 +293,15 @@ def test_assumption_source_kind_warrant(tmp_path: Path, capsys: pytest.CaptureFi
     assert "1 assumption" in capsys.readouterr().out  # provenance line counts the assumption
 
 
-_BRIEF_TOML = """
-[prodc]
-needs = ["needs/*.yaml"]
-"""
-
-_BRIEF_NEEDS = """
-needs:
-  - id: B-1
-    text: shared baseline, proven nowhere
-  - id: B-2
-    text: shared baseline acme overrides
-  - id: B-2@acme
-    text: acme wants it their way
-    client: acme
-    variant_of: B-2
-    sources:
-      - kind: primary
-        who: Ana
-        quote: "we need this"
-        date: 2026-02-01
-    proofs: []
-  - id: A-1
-    text: acme-only opinion
-    client: acme
-  - id: X-1
-    text: other client's need
-    client: globex
-"""
-
-
-def _brief_project(tmp_path: Path) -> Path:
-    (tmp_path / "needs").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "prodc.toml").write_text(_BRIEF_TOML, encoding="utf-8")
-    (tmp_path / "needs" / "b.yaml").write_text(_BRIEF_NEEDS, encoding="utf-8")
-    return tmp_path / "prodc.toml"
-
-
-def test_brief_scopes_to_client_opinions_and_holes(
+def test_plan_ranks_the_backed_hole_first(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import json
-
-    code = main(["brief", "acme", "--config", str(_brief_project(tmp_path)), "--json"])
-    payload = json.loads(capsys.readouterr().out)
-    assert code == 0
-    ids = {o["id"] for o in payload["open"]}
-    # acme sees: B-1 (shared baseline, HOLE), B-2@acme (its variant, HOLE), A-1 (its opinion).
-    # B-2 baseline is overridden by B-2@acme, and X-1 belongs to globex — both excluded.
-    assert ids == {"B-1", "B-2@acme", "A-1"}
-    a1 = next(o for o in payload["open"] if o["id"] == "A-1")
-    assert a1["opinion"] is True
-
-
-def test_brief_unknown_client_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["brief", "nobody", "--config", str(_brief_project(tmp_path))])
-    assert code == 2
-    assert "no needs for client 'nobody'" in capsys.readouterr().err
-
-
-def test_plan_ranks_must_hole_first(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     import json
 
     code = main(["plan", "--config", str(_project(tmp_path)), "--json"])
     payload = json.loads(capsys.readouterr().out)
     assert code == 0
-    assert payload["plan"][0]["id"] == "H-1"  # the must-HOLE ranks first
+    assert payload["plan"][0]["id"] == "H-1"  # the HOLE with evidence ranks first
     assert payload["plan"][-1]["id"] == "D-1"  # the delivered need ranks last
 
 
@@ -471,7 +411,7 @@ def test_lint_fails_on_broken_and_warns_on_an_opinion(
     (tmp_path / "prodc.toml").write_text('[prodc]\nneeds = ["needs/*.yaml"]\n', encoding="utf-8")
     (tmp_path / "needs" / "a.yaml").write_text(
         "needs:\n"
-        "  - id: M-1\n    text: a need with no evidence\n    must: true\n"  # opinion → warning
+        "  - id: M-1\n    text: a need with no evidence\n"  # opinion → warning
         "  - id: B-1\n    text: dangling\n    proofs: [nope:x]\n",  # BROKEN → error
         encoding="utf-8",
     )
@@ -521,16 +461,6 @@ def test_columns_table_selects_fields(tmp_path: Path, capsys: pytest.CaptureFixt
 def test_columns_unknown_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code = main(["status", "--config", str(_project(tmp_path)), "--columns", "id,bogus"])
     assert code == 2 and "unknown column" in capsys.readouterr().err
-
-
-def test_only_must_is_ignored_and_says_so(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code = main(["status", "--config", str(_project(tmp_path)), "--columns", "id", "--only-must"])
-    got = capsys.readouterr()
-    assert code == 0
-    assert "H-1" in got.out and "D-1" in got.out
-    assert "deprecated, removed in 0.12: --only-must" in got.err
 
 
 def test_agent_prints_playbook(capsys: pytest.CaptureFixture[str]) -> None:

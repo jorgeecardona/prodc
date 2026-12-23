@@ -7,8 +7,8 @@ Everyone on the team reads and edits the same files, and they are reviewed in me
 code. The answer to "is this feature done?" is read from the repo and the test suite.
 
 prodc reads your files and your tests and shows the gaps. It does not call a model or contact a
-tracker by itself. A `gitlab` source adapter can check that a ticket exists (read-only), and a
-`command` proof runs only the script you configure.
+tracker by itself. A
+`command` source or proof runs only the script you configure.
 
 ## Two rules
 

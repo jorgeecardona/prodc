@@ -18,19 +18,12 @@ from pathlib import Path
 from typing import cast
 
 from ..board import annotate_need_warnings, draft_age_warning, gather
-from ..callbacks import advance_ledger, fire, read_ledger, transitions, write_ledger
 from ..catalog import CATALOG
 from ..catalog import find as find_catalog_entry
 from ..config import Config, ConfigError
 from ..dedup import (
-    VariantGroup,
-    duplicate_pairs,
     matches_for,
-    tag_warnings,
-    variant_suggestions,
 )
-from ..deprecation import warn_deprecated
-from ..glossary import glossary_findings
 from ..inbox import inbox, warrant_queue
 from ..issues import issue_findings, ready_by_need
 from ..loader import LoaderError, load
@@ -47,7 +40,6 @@ from ..model import (
     is_research_board,
 )
 from ..report import render_markdown
-from ..report_export import export_rows, render_confluence, render_csv, render_jira
 from ..report_html import render_html
 from ..status import (
     ProofSuggestion,
@@ -55,13 +47,10 @@ from ..status import (
     active_decisions,
     applicable_needs,
     awaits_warnings,
-    contradictions,
     current_release,
     decision_readiness,
     decisions_for,
     evidence_age_days,
-    flow_step_warnings,
-    importance_revisit_due,
     now_ids,
     orphaned_decisions,
     path_report,
@@ -86,7 +75,6 @@ from ..views import load_file as load_views_file
 from ..writer import (
     Edit,
     WriteError,
-    accept,
     add_decision,
     add_need,
     add_principle,
@@ -96,8 +84,6 @@ from ..writer import (
     capture_source,
     delete_need,
     is_decision_id,
-    link_variant_group,
-    record_outcome,
     record_verdict,
     reinstate,
     reinstate_decision,
@@ -106,14 +92,12 @@ from ..writer import (
     revise_principle,
     set_decision,
     set_field,
-    set_importance,
     withdraw,
     withdraw_decision,
     withdraw_principle,
 )
 from .common import (
     RepoRow,
-    deprecations,
     discover_configs,
     emit_edit,
     exit_code,
@@ -125,14 +109,11 @@ from .render import (
     COLUMNS,
     provenance_counts,
     render,
-    render_brief,
     render_columns,
-    render_contradictions,
     render_decision_show,
     render_decisions,
     render_gate,
     render_goals,
-    render_handoffs,
     render_inbox,
     render_look_gaps,
     render_orphans,
@@ -150,15 +131,12 @@ from .render import (
     summary_line,
 )
 from .serialize import (
-    brief_json,
     decision_show_json,
-    dup_payload,
     gate_json,
     inbox_json,
     plan_json,
     show_json,
     to_json,
-    variant_payload,
 )
 
 
@@ -248,7 +226,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     The red-gate counterpart to `status`. Drift is a CI failure, not something you notice
     by eye. `--strict` also fails on any hygiene warning.
     """
-    loaded = load_or_report(args, print_deprecations=False)
+    loaded = load_or_report(args)
     if loaded is None:
         return 2
     cfg, model = loaded
@@ -285,18 +263,6 @@ def cmd_lint(args: argparse.Namespace) -> int:
                     "code or revise the principle",
                 )
             )
-    # Unresolved contradiction: two needs oppose each other yet BOTH are still live. The product
-    # vision has not decided between them. A warning on both sides (withdraw one out_of_scope citing
-    # the principle that decides, or reconcile them).
-    for c in contradictions(needs):
-        if not c.unresolved:
-            continue
-        for near, far in ((c.a, c.b), (c.b, c.a)):
-            if near.id in by_id:
-                by_id[near.id].warnings.append(
-                    f"unresolved contradiction with {far.id}: both live, the vision has not "
-                    "decided yet (withdraw one out_of_scope citing the principle, or reconcile)"
-                )
     errors = _lint_errors(results, list(model.decisions)) + principle_errors
     errors += [*cfg.notices, *model.notices]  # what the load ignored or read as an old name (#96)
     warnings = [
@@ -331,15 +297,6 @@ def cmd_lint(args: argparse.Namespace) -> int:
     warnings += awaits_warnings(
         decisions, needs, decision_readiness(decisions, needs, cfg.adapters)
     )
-    # Tag hygiene (#80): the flat tag space is undeclared, so flag singletons, near-duplicate
-    # spellings, and a tag standing in for a declared goal/role/release/client (structure hiding).
-    structural_ids = (
-        {g.id for g in model.goals}
-        | {p.id for p in model.roles}
-        | {r.id for r in model.releases}
-        | {n.client for n in needs if n.client is not None}
-    )
-    warnings += tag_warnings(needs, structural_ids, cfg.duplicate_threshold)
     # Releases: an empty release.
     warnings += release_warnings(results, list(model.releases))
     # View inventory hygiene (#102, #106, #104, #108): an untyped view, an orphan view, a link
@@ -394,14 +351,6 @@ def cmd_lint(args: argparse.Namespace) -> int:
             )
         )
         warnings += [("issues", why) for why in model.issues_skipped]
-    # Glossary (#72): every listed term is defined for the need's client, and a term does not mean
-    # two things between its global and a client definition.
-    term_errors, term_warnings = glossary_findings(model.glossary, needs)
-    errors += term_errors
-    warnings += term_warnings
-    # Flow step hygiene (#90): once [flows].steps declares a vocabulary, grade each journey's
-    # shape: never-terminal, out-of-order, mixed bare/stepped. Silent when no vocab is declared.
-    warnings += flow_step_warnings(needs, cfg.flow_steps)
     # Catalog coverage: when [principles].packs declares a pack, every checkable entry in that pack
     # should either be present (active or withdrawn) or explicitly declined. Missing entries surface
     # as warn by default; set [lint].missing_catalog_principles = "error" for a CI gate.
@@ -431,7 +380,6 @@ def cmd_lint(args: argparse.Namespace) -> int:
         slots = _SLOT_RE.findall(p.text)
         if slots:
             warnings.append((p.id, f"principle text has unfilled slot(s): {', '.join(slots)}"))
-    warnings += [("deprecated", line) for line in deprecations(cfg, model)]
     if args.write_baseline:
         write_baseline(Path(args.write_baseline), warnings)
         print(f"lint: wrote {len(warnings)} warning(s) to {args.write_baseline}", file=sys.stderr)
@@ -463,8 +411,6 @@ def cmd_lint(args: argparse.Namespace) -> int:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    if args.only_must:
-        warn_deprecated("--only-must", "every need is needed: drop the flag")
     loaded = load_or_report(args)
     if loaded is None:
         return 2
@@ -490,8 +436,6 @@ def cmd_status(args: argparse.Namespace) -> int:
         needs = applicable_needs(needs, args.client)
     if args.goal:
         needs = [n for n in needs if n.goal == args.goal]
-    if args.tag:
-        needs = [n for n in needs if args.tag in n.tags]
     if args.stale is not None:
         today = date.today()
         needs = [
@@ -507,7 +451,6 @@ def cmd_status(args: argparse.Namespace) -> int:
     goal_cov, ungoaled = board.goal_cov, board.ungoaled
     rel_cov = board.rel_cov
     role_cov, unroled = board.role_cov, board.unroled
-    hos = board.handoffs
 
     if args.columns:
         bad = [c for c in args.columns if c not in COLUMNS]
@@ -530,7 +473,6 @@ def cmd_status(args: argparse.Namespace) -> int:
                 rel_cov,
                 role_cov,
                 unroled,
-                hos,
                 principles=board.principles,
                 decisions=list(model.decisions),
                 research=board.research,
@@ -567,8 +509,6 @@ def cmd_status(args: argparse.Namespace) -> int:
             print(render_releases(rel_cov, board.research))
         if model.roles:
             print(render_roles(role_cov, unroled, board.research))
-        if hos:
-            print(render_handoffs(hos))
         if recs:
             print(render_recurrence(recs))
         if model.principles:
@@ -576,9 +516,6 @@ def cmd_status(args: argparse.Namespace) -> int:
         if model.decisions:
             ready = decision_readiness(list(model.decisions), list(model.needs), cfg.adapters)
             print(render_decisions(list(model.decisions), needs=list(model.needs), readiness=ready))
-        unresolved = [c for c in contradictions(list(model.needs)) if c.unresolved]
-        if unresolved:
-            print(render_contradictions(unresolved))
         if orphan_map:
             print(render_orphans(orphan_map))
 
@@ -622,41 +559,7 @@ def cmd_show(args: argparse.Namespace) -> int:
     print(
         show_json(r, decisions=decisions, issues=work)
         if args.json
-        else render_show(
-            r, cfg.importance_label(r.need.importance), decisions=decisions, issues=work
-        )
-    )
-    return 0
-
-
-def cmd_brief(args: argparse.Namespace) -> int:
-    """Pre-meeting agenda for one client: its applicable needs that lack evidence or proof."""
-    warn_deprecated("prodc brief", "use prodc status --client <id>")
-    loaded = load_or_report(args)
-    if loaded is None:
-        return 2
-    cfg, model = loaded
-    needs = list(model.needs)
-    if not any(n.client == args.client for n in needs):
-        # shared baselines apply to everyone, so an unknown client would otherwise
-        # silently return a baselines-only brief: guard the likely typo instead.
-        print(f"prodc: no needs for client '{args.client}'", file=sys.stderr)
-        return 2
-    scoped = applicable_needs(needs, args.client)
-    results = resolve(scoped, cfg.adapters, cfg.source_adapters)
-    # "Confirm still wanted" (#58): needs whose evidence is older than the stale threshold, to
-    # re-check with the client in the meeting. Only when [lint].stale_after_days is configured.
-    stale: list[tuple[NeedResult, int]] = []
-    if cfg.stale_after_days is not None:
-        today = date.today()
-        for r in results:
-            age = evidence_age_days(r.need, today)
-            if age is not None and age > cfg.stale_after_days:
-                stale.append((r, age))
-    print(
-        brief_json(args.client, results, stale)
-        if args.json
-        else render_brief(args.client, results, stale)
+        else render_show(r, decisions=decisions, issues=work)
     )
     return 0
 
@@ -688,22 +591,13 @@ def cmd_plan(args: argparse.Namespace) -> int:
     results = resolve(needs, cfg.adapters, cfg.source_adapters)
     recurrence_counts = {rec.baseline.id: rec.count for rec in recurrence(needs)}
     releases = list(model.releases)
-    current = current_release(results, releases)  # from the whole board, before --revisit
+    current = current_release(results, releases)
     now = now_ids(results, releases)
-    revisit = args.revisit is not None
-    if revisit:
-        warn_deprecated("prodc plan --revisit", "put the order of work in milestones: needs:")
-        today = date.today()
-        results = [r for r in results if importance_revisit_due(r.need, today, args.revisit)]
     if args.json:
         cited = {n: tuple(i.slug for i in found) for n, found in ready_by_need(cfg.root).items()}
-        print(
-            plan_json(
-                results, recurrence_counts, revisit=revisit, now=now, current=current, issues=cited
-            )
-        )
+        print(plan_json(results, recurrence_counts, now=now, current=current, issues=cited))
     else:
-        print(render_plan(results, recurrence_counts, revisit=revisit, now=now, current=current))
+        print(render_plan(results, recurrence_counts, now=now, current=current))
     return 0
 
 
@@ -740,26 +634,13 @@ def cmd_set(args: argparse.Namespace) -> int:
         return 2
     try:
         cfg = Config.load(cfg_path)
-        # `set importance=…` goes through its own path so the value is checked against the
-        # rubric and `importance_set_at` is stamped in the same edit (#59).
-        key, sep, raw = args.assignment.partition("=")
-        name = key.strip().rstrip("+-")
+        name = args.assignment.partition("=")[0].strip().rstrip("+-")
         if name == "needs" or (name in ("awaits", "draft") and is_decision_id(cfg, args.need_id)):
             # Decision keys: what it serves, its research (#93), and draft=false to promote.
             edit = set_decision(
                 cfg,
                 args.need_id,
                 args.assignment,
-                expect_sha=args.expect_sha,
-                dry_run=args.dry_run,
-            )
-        elif sep and "+" not in key and key.strip() == "importance":
-            level = cfg.resolve_importance(raw)
-            edit = set_importance(
-                cfg,
-                args.need_id,
-                level,
-                date.today().isoformat(),
                 expect_sha=args.expect_sha,
                 dry_run=args.dry_run,
             )
@@ -1021,55 +902,6 @@ def cmd_verdict(args: argparse.Namespace) -> int:
             verdict=args.verdict,
             score=args.score,
             date=args.date,
-            expect_sha=args.expect_sha,
-            dry_run=args.dry_run,
-        )
-    except (ConfigError, WriteError) as exc:
-        print(f"prodc: {exc}", file=sys.stderr)
-        return 2
-    return emit_edit(edit, args.dry_run, args.json)
-
-
-def cmd_outcome(args: argparse.Namespace) -> int:
-    """Record whether a delivered need moved its goal (#97)."""
-    warn_deprecated("prodc outcome", "edit the need's outcome: field by hand")
-    cfg_path = Path(args.config)
-    if not cfg_path.exists():
-        print(f"prodc: no config at {cfg_path}", file=sys.stderr)
-        return 2
-    try:
-        cfg = Config.load(cfg_path)
-        edit = record_outcome(
-            cfg,
-            args.need_id,
-            landed=args.landed,
-            who=args.by,
-            date=args.date,
-            evidence=args.evidence,
-            expect_sha=args.expect_sha,
-            dry_run=args.dry_run,
-        )
-    except (ConfigError, WriteError) as exc:
-        print(f"prodc: {exc}", file=sys.stderr)
-        return 2
-    return emit_edit(edit, args.dry_run, args.json)
-
-
-def cmd_accept(args: argparse.Namespace) -> int:
-    """Record (or --revoke) a human acceptance pass on a need."""
-    warn_deprecated("prodc accept", "use prodc set <id> proofs+=accept:<who>@<date>")
-    cfg_path = Path(args.config)
-    if not cfg_path.exists():
-        print(f"prodc: no config at {cfg_path}", file=sys.stderr)
-        return 2
-    try:
-        cfg = Config.load(cfg_path)
-        edit = accept(
-            cfg,
-            args.need_id,
-            who=args.who,
-            date=args.date,
-            revoke=args.revoke,
             expect_sha=args.expect_sha,
             dry_run=args.dry_run,
         )
@@ -1429,11 +1261,7 @@ def cmd_portfolio(args: argparse.Namespace) -> int:
     rows = [_repo_row(path) for path in unique]
     totals = portfolio_totals(rows)
     if args.json:
-        # must_hole is deprecated, removed in 0.12: it repeats hole for scripts that read it.
-        payload = {
-            "boards": [{**asdict(r), "must_hole": r.hole} for r in rows],
-            "totals": {**asdict(totals), "must_hole": totals.hole},
-        }
+        payload = {"boards": [asdict(r) for r in rows], "totals": asdict(totals)}
         print(json.dumps(payload, indent=2))
     else:
         print(render_portfolio(rows, totals))
@@ -1490,8 +1318,6 @@ def cmd_diff(args: argparse.Namespace) -> int:
 
 def cmd_report(args: argparse.Namespace) -> int:
     """Render the board as a readable markdown document. A file a PM can read, share, or print."""
-    if args.only_must:
-        warn_deprecated("--only-must", "every need is needed: drop the flag")
     loaded = load_or_report(args)
     if loaded is None:
         return 2
@@ -1513,16 +1339,6 @@ def cmd_report(args: argparse.Namespace) -> int:
         return 2
     if args.format == "html":
         text = render_html(cfg, model, client=args.client, rev=git_rev(cfg.root))
-    elif args.format in ("csv", "jira", "confluence"):
-        warn_deprecated(f"prodc report --format {args.format}", "use --format md or html")
-        rows = export_rows(gather(cfg, model).results)
-        heading = f"{cfg.board_name}{': ' + args.client if args.client else ''}: product status"
-        if args.format == "csv":
-            text = render_csv(rows)
-        elif args.format == "jira":
-            text = render_jira(rows, heading)
-        else:
-            text = render_confluence(rows, heading)
     else:
         text = render_markdown(
             cfg,
@@ -1541,69 +1357,6 @@ def cmd_report(args: argparse.Namespace) -> int:
     else:
         print(text, end="" if text.endswith("\n") else "\n")
     return 0
-
-
-def cmd_sync(args: argparse.Namespace) -> int:
-    """Fire lifecycle callbacks for needs whose state changed since the last sync (#71).
-
-    Resolves the board, diffs it against the state ledger, runs the configured callbacks for each
-    transition (the need + board context piped as JSON on stdin), and writes the ledger forward.
-    The first run records a baseline and fires nothing; a failed callback is reported and its need
-    is left un-advanced so the next sync retries it. `--dry-run` shows what would fire.
-    """
-    warn_deprecated("prodc sync", "run your own script on `prodc status --json`")
-    loaded = load_or_report(args)
-    if loaded is None:
-        return 2
-    cfg, model = loaded
-    needs = list(model.needs)
-    results = resolve(needs, cfg.adapters, cfg.source_adapters)
-    current = {r.need.id: r.state.value for r in results}
-    summary = summarize(results)
-    board: dict[str, object] = {
-        "coverage_pct": round(summary.coverage * 100),
-        "delivered": summary.delivered,
-        "total": summary.total,
-    }
-    ledger_path = cfg.root / cfg.callback_state_file
-    ledger = read_ledger(ledger_path)
-
-    if ledger is None:  # first run: establish the baseline, never fire (all would look new)
-        if not args.dry_run:
-            write_ledger(ledger_path, current)
-        n = len(current)
-        print(
-            f"sync: baseline recorded ({n} need{'s' if n != 1 else ''}). No callbacks fired on first run"
-        )
-        return 0
-
-    trans = transitions(ledger, current)
-    if not trans:
-        if current != ledger and not args.dry_run:
-            write_ledger(ledger_path, current)  # pick up added/removed needs silently
-        print("sync: no state changes")
-        return 0
-
-    if args.dry_run:
-        for t in trans:
-            n = sum(
-                1 for c in cfg.callbacks if c.event == "state_change" and c.matches(t.frm, t.to)
-            )
-            print(f"  {t.need_id}: {t.frm} → {t.to} ({n} callback(s) would fire)")
-        print(f"sync --dry-run: {len(trans)} transition(s); ledger not written")
-        return 0
-
-    context = {r.need.id: r.need for r in results}
-    fired = fire(list(trans), list(cfg.callbacks), context=context, board=board, cwd=cfg.root)
-    write_ledger(ledger_path, advance_ledger(current, ledger, fired))
-
-    for t in trans:
-        print(f"  {t.need_id}: {t.frm} → {t.to}")
-    for f in fired:
-        print(f"    → {' '.join(f.command)}: {'ok' if f.ok else 'FAILED'} ({f.detail})")
-    failures = [f for f in fired if not f.ok]
-    print(f"sync: {len(trans)} transition(s), {len(fired)} callback run(s), {len(failures)} failed")
-    return 1 if failures else 0
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
@@ -1891,31 +1644,12 @@ def _apply_relinks(
 
 
 def cmd_recurrence(args: argparse.Namespace) -> int:
-    """Show baselines shared across clients; `--suggest` proposes unlinked variant groups (#56)."""
-    if args.suggest:
-        warn_deprecated(
-            "prodc recurrence --suggest/--apply", "link a variant by hand with variant_of: <id>"
-        )
+    """Show baselines shared across clients."""
     loaded = load_or_report(args)
     if loaded is None:
         return 2
-    cfg, model = loaded
+    _, model = loaded
     needs = list(model.needs)
-    if args.suggest:
-        threshold = args.threshold if args.threshold is not None else cfg.duplicate_threshold
-        groups = variant_suggestions(needs, threshold)
-        if args.apply:
-            return _apply_recurrence(cfg, groups, args)
-        if args.json:
-            print(json.dumps([variant_payload(g) for g in groups], indent=2))
-        else:
-            for g in groups:
-                clients = ", ".join(sorted({m.client for m in g.members if m.client}))
-                print(f"  {g.score:.2f}  {len(g.members)} needs across {clients}")
-                for m in g.members:
-                    print(f"        {m.id} ({m.client}): {m.text}")
-            print(f"suggest: {len(groups)} unlinked variant group(s) at threshold {threshold:.2f}")
-        return 0
     recs = recurrence(needs)
     if args.json:
         print(
@@ -1936,91 +1670,4 @@ def cmd_recurrence(args: argparse.Namespace) -> int:
         for r in recs:
             print(f"  {r.count}x  {r.baseline.id}: {r.baseline.text}  [{', '.join(r.clients)}]")
         print(f"recurrence: {len(recs)} shared baseline(s)")
-    return 0
-
-
-def _baseline_text(g: VariantGroup) -> str:
-    """The text for a created baseline: the highest-importance member, ties broken by id."""
-    chosen = sorted(g.members, key=lambda m: (-(m.importance or 0), m.id))[0]
-    return chosen.text
-
-
-def _apply_recurrence(cfg: Config, groups: list[VariantGroup], args: argparse.Namespace) -> int:
-    """Link the top recurrence group to a newly created shared baseline (#56), transactionally.
-
-    A suggested group is always cross-client (the matcher excludes client-less needs), so there
-    is never a baseline to reuse. `--apply` creates one, which needs `--baseline-id` and `--file`.
-    It links the single highest-scoring group per run (one id names one baseline); any remaining
-    groups are reported as still unlinked, to rerun. `--dry-run` previews the diffs without writing.
-    """
-    if not groups:
-        print("recurrence --apply: no unlinked groups to link")
-        return 0
-    if not args.baseline_id or not args.file:
-        print(
-            "prodc: recurrence --apply needs --baseline-id and --file (the baseline to create)",
-            file=sys.stderr,
-        )
-        return 2
-    group = groups[0]  # highest score first (variant_suggestions sorts by -score)
-    try:
-        edits = link_variant_group(
-            cfg,
-            member_ids=[m.id for m in group.members],
-            baseline_id=args.baseline_id,
-            create_baseline=True,
-            baseline_text=_baseline_text(group),
-            baseline_file=args.file,
-            dry_run=args.dry_run,
-        )
-    except WriteError as exc:
-        print(f"prodc: {exc}", file=sys.stderr)
-        return 2
-    verb = "would link" if args.dry_run else "linked"
-    if args.json:
-        print(
-            json.dumps(
-                {
-                    "baseline": args.baseline_id,
-                    "members": [m.id for m in group.members],
-                    "dry_run": args.dry_run,
-                    "remaining_groups": len(groups) - 1,
-                    "edits": [{"file": e.path.name, "diff": e.diff} for e in edits],
-                },
-                indent=2,
-            )
-        )
-    else:
-        members = ", ".join(m.id for m in group.members)
-        print(f"{verb} {members} → baseline {args.baseline_id} (in {args.file})")
-        for e in edits:
-            print(e.diff, end="")
-        if len(groups) > 1:
-            print(f"recurrence --apply: {len(groups) - 1} more group(s) unlinked. Rerun to link")
-    return 0
-
-
-def cmd_dupes(args: argparse.Namespace) -> int:
-    """List candidate duplicate need pairs, ranked by text similarity (#55)."""
-    warn_deprecated("prodc dupes", "prodc add and prodc review already check for duplicates")
-    loaded = load_or_report(args)
-    if loaded is None:
-        return 2
-    cfg, model = loaded
-    threshold = args.threshold if args.threshold is not None else cfg.duplicate_threshold
-    pairs = duplicate_pairs(list(model.needs), threshold)
-    if args.json:
-        print(
-            json.dumps(
-                [dup_payload(p) for p in pairs],
-                indent=2,
-            )
-        )
-    else:
-        for p in pairs:
-            scope = " [same client+goal]" if p.same_scope else ""
-            print(f"  {p.score:.2f}  {p.a.id} ~ {p.b.id}{scope}")
-            print(f"        {p.a.id}: {p.a.text}")
-            print(f"        {p.b.id}: {p.b.text}")
-        print(f"dupes: {len(pairs)} candidate pair(s) at threshold {threshold:.2f}")
     return 0
